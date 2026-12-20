@@ -1,0 +1,371 @@
+[
+  {
+    "id": "E1",
+    "title": "英译中同传",
+    "gate": "译文定稿 P95 ≤ 5 秒，每句定稿原文都有对应译文",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E2",
+    "title": "auto 源语言",
+    "gate": "正确识别源语言，两组分别达到场景 1 的延迟和配对要求",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E3",
+    "title": "连续运行 1 小时",
+    "gate": "无非预期中断，最后 10 分钟 P95 比前 10 分钟增加不超过 1 秒，页面内存增长不超过 200 MB",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E4",
+    "title": "连续启停 10 次",
+    "gate": "10 次全部产生双语字幕，每次结束后 30 秒内确认 Agent 已停止",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E5",
+    "title": "网络及设备异常",
+    "gate": "5 秒内给出具体提示，恢复后 15 秒内继续产生字幕，已有记录不丢失，同一次启动不重复创建 Agent，不影响其他独立任务",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E6",
+    "title": "静音及有声无字幕",
+    "gate": "10 秒内区分无有效输入、上行停滞、有上行但无字幕等情况，并给出有证据支持的诊断",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "E7",
+    "title": "Mac 真实线下使用",
+    "gate": "能够持续跟上发言，记录异常时间点，核实同传记录完整性",
+    "min_evidence": "L5",
+    "owner": "jay",
+    "status": "PENDING USER",
+    "evidence": []
+  },
+  {
+    "id": "E8",
+    "title": "iPhone Safari 真机",
+    "gate": "正常产生字幕，屏幕常亮状态正确，锁屏中断后提示并保留已有内容，原页面仍在时解锁后一键继续",
+    "min_evidence": "L5",
+    "owner": "jay",
+    "status": "PENDING USER",
+    "evidence": []
+  },
+  {
+    "id": "M1",
+    "title": "真实麦克风专项验收",
+    "gate": "由 AI 在我的 Mac 上完成：使用扬声器播放不少于 3 分钟的连续英文语音，通过 Mac 的真实物理麦克风采集，完成真实 Agora V2VT 端到端同传。\n\n验收要求：\n\n- 不允许使用虚拟麦克风或文件注入替代。\n- 测试期间必须有持续有效的非零音频采样。\n- 必须能够观察到持续的 RTC 音频上行。\n- 必须持续收到原文和翻译字幕。\n- 在已知连续讲话区间内，不允许出现超过 15 秒无字幕更新且无异常提示的情况。\n- 记录音频电平、音频上行码率、字幕数量及异常时间点。\n- 测试结束后验证双语记录保存和 Agent 停止。\n\n不得使用合成音频或文件注入的测试结果替代该项验收。\n\n如果真实麦克风由于操作系统或设备问题不可用，将该项标为 BLOCKED，提供系统层面的诊断证据，并明确区分设备故障与软件实现故障。其他独立链路可以继续用文件注入验证，但不能将真实麦克风验收标为通过。",
+    "min_evidence": "L4",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F01",
+    "title": "默认英文界面",
+    "gate": "默认英文界面。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F02",
+    "title": "英文、中文界面切换",
+    "gate": "英文、中文界面切换。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F03",
+    "title": "记住上次界面语言",
+    "gate": "记住上次界面语言。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F04",
+    "title": "界面语言切换不影响进行中的同传",
+    "gate": "界面语言切换不影响进行中的同传。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F05",
+    "title": "选择音频输入设备",
+    "gate": "选择音频输入设备。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F06",
+    "title": "显示实际音频输入设备",
+    "gate": "显示实际音频输入设备。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F07",
+    "title": "实时输入音量",
+    "gate": "实时输入音量。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F08",
+    "title": "本地麦克风试音",
+    "gate": "本地麦克风试音。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F09",
+    "title": "选择源语言",
+    "gate": "选择源语言。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F10",
+    "title": "auto 源语言",
+    "gate": "auto 源语言。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F11",
+    "title": "选择目标语言",
+    "gate": "选择目标语言。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F12",
+    "title": "记住上次同传语言设置",
+    "gate": "记住上次同传语言设置。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F13",
+    "title": "一键开始同传",
+    "gate": "一键开始同传。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F14",
+    "title": "正常结束同传",
+    "gate": "正常结束同传。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F15",
+    "title": "不同同传可并行，同一次启动重试不重复创建 Agent，停止一个任务不影响其他任务",
+    "gate": "不同同传可并行，同一次启动重试不重复创建 Agent，停止一个任务不影响其他任务。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F16",
+    "title": "原文和译文独立显示开关",
+    "gate": "原文和译文独立显示开关。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F17",
+    "title": "双语字幕同时显示",
+    "gate": "双语字幕同时显示。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F18",
+    "title": "字幕字号调整",
+    "gate": "字幕字号调整。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F19",
+    "title": "自动滚动",
+    "gate": "自动滚动。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F20",
+    "title": "手动回看暂停滚动",
+    "gate": "手动回看暂停滚动。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F21",
+    "title": "一键回到最新字幕",
+    "gate": "一键回到最新字幕。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F22",
+    "title": "自动保存同传记录",
+    "gate": "自动保存同传记录。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F23",
+    "title": "查看同传记录",
+    "gate": "查看同传记录。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F24",
+    "title": "删除同传记录",
+    "gate": "删除同传记录。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F25",
+    "title": "异常退出后的内容恢复",
+    "gate": "异常退出后的内容恢复。",
+    "min_evidence": "L3",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F26",
+    "title": "屏幕常亮",
+    "gate": "屏幕常亮。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F27",
+    "title": "手机端布局",
+    "gate": "手机端布局。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F28",
+    "title": "电脑端布局",
+    "gate": "电脑端布局。",
+    "min_evidence": "L1",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F29",
+    "title": "诊断面板",
+    "gate": "诊断面板。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F30",
+    "title": "脱敏诊断信息导出",
+    "gate": "脱敏诊断信息导出。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F31",
+    "title": "浏览器端不接触 App Certificate，设置页只展示配置状态",
+    "gate": "浏览器端不接触 App Certificate，设置页只展示配置状态。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  },
+  {
+    "id": "F32",
+    "title": "自动化部署",
+    "gate": "自动化部署。",
+    "min_evidence": "L2",
+    "owner": "ai",
+    "status": "NOT VERIFIED",
+    "evidence": []
+  }
+]

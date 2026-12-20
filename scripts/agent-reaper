@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// Offline by default. Query or stop only an explicitly identified test run via its own supervisor.
+import { readFile, readdir, lstat, realpath } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
+
+const [op = '--check', group, port, id, ...extra] = process.argv.slice(2)
+const validId = (value) => /^[0-9a-f]{32}$/.test(value || '')
+const fail = (reason) => {
+  throw new Error(reason)
+}
+const complete = (r) =>
+  (r.phase === 'cancelled' && !r.submitted && !r.agentId) ||
+  (r.phase === 'rejected' && !r.agentId) ||
+  (r.phase === 'prepared' && !r.submitted && !r.agentId) ||
+  (r.phase === 'stopped' &&
+    r.agentId &&
+    r.confirmed &&
+    ['Status query: STOPPED', 'Status query: FAILED'].includes(r.proof))
+
+async function readPrivate(path) {
+  const st = await lstat(path)
+  if (!st.isFile() || st.size > 65536 || st.mode & 0o077)
+    fail('Use a private regular file with owner-only permissions.')
+  return readFile(path, 'utf8')
+}
+async function inspect(dir, name) {
+  const r = JSON.parse(await readPrivate(join(dir, name)))
+  if (!r || r.id !== name.slice(0, -5)) fail('Task journal identity mismatch.')
+  return r
+}
+async function scan(dir) {
+  const st = await lstat(dir)
+  if (!st.isDirectory() || st.mode & 0o077)
+    fail('Use owner-only supervisor state directories, without symlinks.')
+  let count = 0,
+    unresolved = 0
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) fail('Symlink in supervisor state. Verify the journal location.')
+    if (entry.isDirectory() && entry.name !== 'objects') {
+      const sub = await scan(join(dir, entry.name))
+      count += sub.count
+      unresolved += sub.unresolved
+    } else if (entry.isFile() && /^[a-f0-9]{32}\.json$/.test(entry.name)) {
+      const r = await inspect(dir, entry.name)
+      count++
+      if (!complete(r)) unresolved++
+    }
+  }
+  return { count, unresolved }
+}
+async function main() {
+  if (!process.env.TINGYI_PRIVATE_DIR)
+    fail('Set TINGYI_PRIVATE_DIR to an owner-only directory outside the checkout.')
+  const root = await realpath(process.env.TINGYI_PRIVATE_DIR)
+  const repo = await realpath(resolve(import.meta.dirname, '..'))
+  const base = join(root, 'state')
+  if (root === repo || root.startsWith(repo + sep) || !(await lstat(root)).isDirectory())
+    fail('Choose a private directory outside the repository.')
+  if (op === '--check' && !group) {
+    try {
+      await lstat(base)
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+      console.log('No local supervisor state yet. Remote status unknown. No network requests.')
+      return
+    }
+    const { count, unresolved } = await scan(base)
+    console.log('Local journals:', count, 'Unconfirmed:', unresolved, 'No remote queries.')
+    if (unresolved)
+      fail(
+        'Inspect the private journals and reconcile the affected runs with their authorized supervisor.',
+      )
+    return
+  }
+  if (
+    !['--reconcile', '--stop'].includes(op) ||
+    !/^[-_a-zA-Z0-9]+$/.test(group || '') ||
+    !/^\d{1,5}$/.test(port || '') ||
+    Number(port) > 65535 ||
+    !validId(id) ||
+    extra.length
+  ) {
+    fail(
+      'Usage: scripts/agent-reaper [--check | --reconcile GROUP PORT RUN_ID | --stop GROUP PORT RUN_ID]',
+    )
+  }
+  if (process.env.CI) fail('Remote supervision is disabled in CI.')
+  const dir = join(base, group)
+  if ((await realpath(dir)) !== dir || (await lstat(dir)).mode & 0o077)
+    fail('Check the supervisor directory permissions.')
+  const local = await inspect(dir, id + '.json')
+  if (complete(local)) {
+    console.log('Local record requires no action.')
+    return
+  }
+  const session = await readPrivate(join(dir, 'local-session'))
+  if (!/^[0-9a-f-]{36}$/.test(session)) fail('The local supervisor session is unavailable.')
+  const origin = 'http://127.0.0.1:' + port
+  async function call(action) {
+    const response = await fetch(origin + '/api/' + action, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+      headers: {
+        Origin: origin,
+        'X-TingYi': '1',
+        'Content-Type': 'application/json',
+        Cookie: 'ty=' + session,
+      },
+      body: JSON.stringify({ id, epoch: local.epoch }),
+    })
+    if (!response.ok)
+      fail('Supervisor HTTP ' + response.status + '. Confirm the running instance and task identity.')
+    const r = await response.json()
+    if (
+      r.id !== id ||
+      r.name !== local.name ||
+      (local.agentId && r.agentId !== local.agentId) ||
+      (local.epoch && r.epoch !== local.epoch)
+    )
+      fail('Run identity changed. Inspect the latest private journal.')
+    return r
+  }
+  const known = await call('status')
+  if (!complete(known)) await call(op === '--stop' ? 'stop' : 'reconcile')
+  const checked = await call('status')
+  if (!complete(checked))
+    fail('Stop is not confirmed. Keep the supervisor running and recheck before further paid work.')
+  console.log('Task reconciled. Verify the terminal evidence in the private journal.')
+}
+main().catch((error) => {
+  const safe = error.constructor === Error && !error.code && !error.cause
+  console.error(
+    safe
+      ? error.message
+      : 'Cannot verify local supervisor state. Check private permissions, JSON records and supervisor availability.',
+  )
+  process.exitCode = 1
+})
