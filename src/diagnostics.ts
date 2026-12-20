@@ -78,6 +78,7 @@ const labels: Record<string, [string, string]> = {
   sampleRate: ['Sample rate · Hz', '采样率 · Hz'],
   windows: ['Analysis windows', '分析窗口'],
   nonzero: ['Nonzero samples', '非零样本'],
+  rms: ['RMS', '均方根（RMS）'],
   peak: ['Peak', '峰值'],
   switches: ['Device changes', '切换设备'],
   wakeLock: ['Wake lock', '常亮锁'],
@@ -131,6 +132,24 @@ const labels: Record<string, [string, string]> = {
 }
 export function label(key: string, zh: boolean) {
   return labels[key]?.[zh ? 1 : 0] ?? key
+}
+// Translate only display states. Identifiers, measurements and exported stats must remain literal.
+const stateFields = new Set([
+  'wakeLock',
+  'RTC',
+  'RTM',
+  'publication',
+  'subscription',
+  'loss',
+  'rttMs',
+  'filter',
+  'remote',
+  'remoteAudio',
+  'serverState',
+  'stopProof',
+])
+export function displayValue(key: string, value: string | number | undefined) {
+  return typeof value === 'string' && stateFields.has(key) ? localText(value) : value ?? '—'
 }
 export function report(s: Session) {
   const safe: Record<string, string | number> = {}

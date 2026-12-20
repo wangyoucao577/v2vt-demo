@@ -100,8 +100,13 @@
     "gate": "英文、中文界面切换。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f02-language-switch-01"
+      }
+    ]
   },
   {
     "id": "F03",

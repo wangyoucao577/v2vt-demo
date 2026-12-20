@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
+import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
 const screenshots = process.env.TINGYI_SCREENSHOTS
 if (screenshots) await mkdir(screenshots, { recursive: true, mode: 0o700 })
@@ -60,7 +61,7 @@ const api={RTM:class {
   async logout(){window.deliver=undefined}
 }}`
 
-await ctx.route('**/*', async (route) => {
+const mockRoute = async (route) => {
   const r = route.request()
   if (!r.url().startsWith(url + '/')) {
     events.push('outside')
@@ -123,7 +124,8 @@ await ctx.route('**/*', async (route) => {
       body: rtc + ';export default api;export const A={default:api}',
     })
   return route.continue()
-})
+}
+await ctx.route('**/*', mockRoute)
 await ctx.addInitScript(() => {
   const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
   window.mics = []
@@ -169,6 +171,7 @@ const size = async (width, height) => {
 }
 try {
   await checkDefaultLanguage(browser, url, screenshots)
+  await checkLanguageSwitch(browser, url, mockRoute, screenshots)
   await p.goto(url, { waitUntil: 'networkidle' })
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
   assert.equal(await p.evaluate(() => window.mics.length), 0)
@@ -203,17 +206,26 @@ try {
   await p.getByLabel('Original', { exact: true }).check()
   await capture('desktop-live')
   assert.equal(await p.locator('[data-side=original]').count(), 4)
+  await button('Diagnostics').click()
+  await checkDiagnosticLanguage(p, screenshots, 'en-US')
+  await button('Close').click()
   await p.getByLabel('Interface language').first().selectOption('zh-CN')
   await button('结束同传').waitFor()
   assert.equal(calls.filter((x) => x === 'start').length, 1)
   await button('诊断').click()
+  await checkDiagnosticLanguage(p, screenshots, 'zh-CN')
   const reportDownload = p.waitForEvent('download')
   await button('下载诊断报告').click()
   const download = await reportDownload
   const stream = await download.createReadStream()
   let exported = ''
   for await (const chunk of stream) exported += chunk.toString()
-  assert.ok(JSON.parse(exported).stats.messages > 0)
+  const { stats } = JSON.parse(exported)
+  assert.ok(stats.messages > 0)
+  assert.equal(stats.publication, 'Published')
+  assert.equal(stats.subscription, 'Active')
+  assert.equal(stats.remote, 'running')
+  assert.equal(stats.stopProof, 'Unconfirmed')
   assert.doesNotMatch(exported, /蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i)
   await download.delete()
   await p.keyboard.press('Escape')
@@ -253,6 +265,7 @@ try {
   await button('开始同传').waitFor()
   await p.waitForFunction(() => window.mics.every((t) => t.readyState === 'ended'))
   await p.locator('.record').first().click()
+  await checkHistoryLanguage(p, screenshots)
   await button('删除记录').click()
   await button('删除').click()
   await p.waitForFunction(() => !document.querySelector('.record'))
