@@ -472,7 +472,7 @@ function App() {
   const startButton = (
     <button
       className="primary"
-      disabled={s.busy || s.stopping || s.failed || !!s.store.unsaved}
+      disabled={s.configPending || s.busy || s.stopping || s.failed || !!s.store.unsaved}
       onClick={() => (available ? begin('live') : changePanel('settings'))}
     >
       <Mic />
@@ -503,12 +503,12 @@ function App() {
               <LangSelect
                 source
                 code={viewer?.source ?? s.source}
-                locked={locked || showHistory || s.interrupted}
+                locked={s.configPending || locked || showHistory || s.interrupted}
               />
               <ArrowRight size={19} />
               <LangSelect
                 code={viewer?.target ?? s.target}
-                locked={locked || showHistory || s.interrupted}
+                locked={s.configPending || locked || showHistory || s.interrupted}
               />
             </div>
             <div className="display">
@@ -619,11 +619,13 @@ function App() {
                 </div>
                 <h1>{t('Ready to translate')}</h1>
                 <p>
-                  {s.config.enabled
-                    ? t('Allow microphone access when prompted.')
-                    : t('Translation is not configured. You can still test the microphone.')}
+                  {s.configPending
+                    ? t('Preparing…')
+                    : s.config.enabled
+                      ? t('Allow microphone access when prompted.')
+                      : t('Translation is not configured. You can still test the microphone.')}
                 </p>
-                <button className="link" onClick={() => begin('mic')}>
+                <button className="link" disabled={s.busy} onClick={() => begin('mic')}>
                   {t('Test microphone')}
                 </button>
               </>
@@ -853,7 +855,7 @@ function App() {
                               {t('Restart input')}
                             </button>
                           ) : (
-                            <button onClick={() => begin('mic')}>{t('Test microphone')}</button>
+                            <button disabled={s.busy} onClick={() => begin('mic')}>{t('Test microphone')}</button>
                           )}
                         </div>
                       </section>

@@ -164,8 +164,17 @@
     "gate": "本地麦克风试音。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f08-browser-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f08-prior-mic-01"
+      }
+    ]
   },
   {
     "id": "F09",

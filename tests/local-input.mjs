@@ -5,6 +5,7 @@ import { observe } from './captions.mjs'
 export async function checkLocalInput(browser, url, dir) {
   const page = await browser.newPage({ permissions: ['microphone'], serviceWorkers: 'block' })
   const unexpected = []
+  const pending = Promise.withResolvers()
   try {
     page.setDefaultTimeout(8000)
     page.on('pageerror', () => unexpected.push('page error'))
@@ -32,15 +33,22 @@ export async function checkLocalInput(browser, url, dir) {
       }
     })
     const button = (name) => page.getByRole('button', { name, exact: true })
+    await page.route(url + '/api/config', async (route) => {
+      await pending.promise
+      await route.continue()
+    })
+    await page.goto(url)
+    // Hold the configuration response until local capture is already running.
+    assert.ok(await button('Start Translation').isDisabled())
+    await button('Test microphone').click()
+    await page.getByRole('heading', { name: 'Local microphone test' }).waitFor()
+    await page.waitForFunction(() => window.inputs.some((t) => t.readyState === 'live'))
     const config = page.waitForResponse(url + '/api/config')
-    await page.goto(url, { waitUntil: 'networkidle' })
+    pending.resolve()
     const result = await config
     assert.equal(result.status(), 200)
     const { local, configured, enabled } = await result.json()
     assert.ok(local && configured === false && enabled === false)
-    await page.getByText('Translation is not configured. You can still test the microphone.').waitFor()
-    await button('Test microphone').click()
-    await page.getByRole('heading', { name: 'Local microphone test' }).waitFor()
     await button('Diagnostics').click()
     const panel = page.getByRole('dialog', { name: 'Diagnostics' })
     const value = (name) => panel.getByText(name, { exact: true }).locator('+ dd')
@@ -70,8 +78,26 @@ export async function checkLocalInput(browser, url, dir) {
     )
     await button('Diagnostics').click()
     assert.equal(await value('Audio track').innerText(), 'Off')
+    const ended = await page.evaluate(() => window.inputs.map((t) => t.readyState))
+    await observe(page, dir, 'F08-stopped', {
+      configured,
+      enabled,
+      ended,
+      nonzero: sample['Nonzero samples'],
+      unexpected,
+    })
+    await button('Close').click()
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('', 'NotAllowedError')
+      }
+    })
+    await button('Test microphone').click()
+    await page.getByRole('alert').filter({ hasText: 'Microphone permission denied' }).waitFor()
+    await observe(page, dir, 'F08-denied', { alert: await page.getByRole('alert').innerText() })
     assert.deepEqual(unexpected, [])
   } finally {
+    pending.resolve()
     await page.close()
   }
 }
