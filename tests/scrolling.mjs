@@ -57,6 +57,20 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
       assert.ok(state.scrollTop > previous)
       previous = state.scrollTop
     }
+    await page.locator('.reader').hover()
+    await page.mouse.wheel(0, -720)
+    await button('Back to latest').waitFor()
+    const paused = await position(page)
+    await observe(page, dir, 'F20-paused', paused)
+    assert.ok(paused.distance > 300 && !paused.latestVisible)
+    for (const count of [22, 26]) {
+      await deliver(page, count)
+      const state = await position(page)
+      await observe(page, dir, 'F20-while-reading-' + count, state)
+      assert.equal(state.first, paused.first)
+      assert.ok(Math.abs(state.offset - paused.offset) <= 1)
+      assert.ok(state.distance > paused.distance && state.jump && !state.latestVisible)
+    }
     await button('Stop Translation').click()
     await button('Start Translation').waitFor()
     assert.deepEqual(errors, [])

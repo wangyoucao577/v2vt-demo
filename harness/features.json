@@ -307,8 +307,13 @@
     "gate": "手动回看暂停滚动。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f20-browser-01"
+      }
+    ]
   },
   {
     "id": "F21",
