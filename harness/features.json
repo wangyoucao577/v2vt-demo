@@ -129,7 +129,12 @@
     "min_evidence": "L3",
     "owner": "ai",
     "status": "NOT VERIFIED",
-    "evidence": []
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f04-browser-01"
+      }
+    ]
   },
   {
     "id": "F05",

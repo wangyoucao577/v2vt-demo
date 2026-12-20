@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
 import { checkHistory } from './history.mjs'
 import { watchLocks, exerciseLock, checkReleased } from './wake-lock.mjs'
+import { watchTranslation } from './interface-continuity.mjs'
 
 async function deliver(page, count) {
   const pairs = await page.evaluate((n) => window.deliver(n), count)
@@ -53,9 +54,20 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
     await watchLocks(page)
     await page.goto(url)
     const button = (name) => page.getByRole('button', { name, exact: true })
+    await page.setViewportSize({ width: 1320, height: 834 })
+    await page.getByLabel('Original', { exact: true }).check()
+    const continuity = await watchTranslation(page)
     await button('Start Translation').click()
     await page.getByText('Listening', { exact: true }).first().waitFor()
     await exerciseLock(page, dir)
+    await deliver(page, 2)
+    await continuity.change('en-US', 'zh-CN')
+    await deliver(page, 4)
+    await continuity.change('zh-CN', 'en-US')
+    await deliver(page, 6)
+    await continuity.finish()
+    await page.getByLabel('Original', { exact: true }).uncheck()
+    await page.setViewportSize({ width: 1024, height: 700 })
     let previous = 0
     for (const count of [8, 12, 18]) {
       await deliver(page, count)
@@ -85,8 +97,11 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
     const pairs = await deliver(page, 30)
     const following = await checkLatest(page, dir, 'F21-follow')
     assert.ok(following.scrollTop > resumed.scrollTop)
+    await page.getByLabel('Original', { exact: true }).check()
     await button('Stop Translation').click()
     await button('Start Translation').waitFor()
+    await continuity.checkStopped()
+    await observe(page, dir, 'F04-switches', { simulated: true, samples: continuity.observations })
     await checkReleased(page, dir)
     await checkHistory(page, pairs, dir)
     assert.deepEqual(errors, [])

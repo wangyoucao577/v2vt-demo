@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util'
 import { writeFile, readFile } from 'node:fs/promises'
 import { spawn, execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { watchTranslation } from './interface-continuity.mjs'
 const { values: opt } = parseArgs({
   options: {
     url: { type: 'string', default: 'http://127.0.0.1:4173' },
@@ -25,6 +26,7 @@ const { values: opt } = parseArgs({
     timeline: { type: 'string' },
     transcript: { type: 'string' },
     switch: { type: 'boolean' },
+    'switch-ui': { type: 'boolean' },
   },
 })
 if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(opt.url)) throw Error('Only loopback tests allowed')
@@ -34,6 +36,25 @@ if (opt.physical && opt.audio) throw Error('Choose one source')
 if (opt.report && resolve(opt.report).startsWith(resolve('.') + '/'))
   throw Error('Reports must stay outside repository')
 const duration = Number(opt.duration)
+const switchUI = opt['switch-ui']
+if (
+  switchUI &&
+  (process.env.CI ||
+    process.env.TINGYI_REAL_TEST !== 'yes' ||
+    opt.mode !== 'live' ||
+    !opt.state ||
+    !opt.audio ||
+    !opt.report ||
+    opt.physical ||
+    opt.switch ||
+    opt.offline ||
+    opt.auto ||
+    opt.repeat !== '1' ||
+    duration < 3 ||
+    (opt.source && opt.source !== 'en-US') ||
+    (opt.target && opt.target !== 'zh-CN'))
+)
+  throw Error('Switching requires one authorized supervised English to Chinese file run')
 const soundReady = () => {
   // Only read the existing system route. Never change a device, mute or volume setting.
   const volume = execFileSync('/usr/bin/osascript', ['-e', 'get volume settings'], { encoding: 'utf8' })
@@ -251,8 +272,10 @@ try {
     await page.getByLabel('Source language').selectOption(opt.auto ? 'auto' : opt.source)
   if (opt.target) await page.getByLabel('Target language').selectOption(opt.target)
   if (opt.mode === 'live') await page.getByLabel('Original', { exact: true }).check()
+  const continuity = switchUI ? await watchTranslation(page, { live: true }) : null
   for (let i = 0; i < Number(opt.repeat); i++) {
     const trial = { start: Date.now(), samples: [] }
+    if (continuity) trial.interfaceChanges = continuity.observations
     result.runs.push(trial)
     if (opt.physical) {
       const input = page.locator('footer select').first()
@@ -345,6 +368,8 @@ try {
     const runStart = performance.now()
     for (let j = 0; j < duration; j++) {
       if (!(await end().count())) break
+      if (continuity && j === Math.floor(duration / 3)) await continuity.change('en-US', 'zh-CN')
+      if (continuity && j === Math.floor((2 * duration) / 3)) await continuity.change('zh-CN', 'en-US')
       if (opt.offline && j === 4) {
         trial.lost = Date.now()
         await ctx.setOffline(true)
@@ -399,6 +424,7 @@ try {
     clearTimeout(restore)
     done = true
     await frames
+    if (continuity) await continuity.finish()
     child?.kill()
     child = undefined
     await ctx.setOffline(false)
@@ -411,6 +437,7 @@ try {
       await end().click()
     await end().waitFor({ state: 'detached', timeout: 44000 })
     trial.after = await shot()
+    if (continuity) await continuity.checkStopped()
     if (opt.physical)
       trial.allTracksEnded = await page.evaluate(
         () =>
@@ -476,6 +503,15 @@ try {
       )
     if (opt.mode === 'live') {
       assert.ok(trial.after.metrics.remote === 'stopped')
+      if (switchUI) {
+        assert.equal(trial.interfaceChanges.length, 6)
+        assert.equal(trial.after.metrics.stopProof, 'Status query: STOPPED')
+        const stopMs = Number(trial.after.metrics.stopMs)
+        assert.ok(stopMs >= 0 && stopMs <= 30000)
+        assert.equal(trial.saved.length, trial.interfaceChanges.at(-1).pairs)
+        assert.ok(trial.saved.every((row) => row.paired && row.display && !row.conflict))
+        assert.deepEqual(trial.reloaded, trial.saved)
+      }
       if (!opt.auto)
         assert.ok(
           trial.samples.some((x) => Number(x.metrics.original) > 0 && Number(x.metrics.translation) > 0),
