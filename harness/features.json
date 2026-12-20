@@ -436,8 +436,13 @@
     "gate": "浏览器端不接触 App Certificate，设置页只展示配置状态。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L2",
+        "ref": "f31-config-boundary-01"
+      }
+    ]
   },
   {
     "id": "F32",
