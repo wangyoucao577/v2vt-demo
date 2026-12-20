@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
-import { checkBilingual, checkDisplay } from './captions.mjs'
+import { checkBilingual, checkDisplay, checkSizes } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
@@ -215,6 +215,7 @@ try {
   await expectCount(4)
   await checkDisplay(p, screenshots)
   await checkBilingual(p, screenshots)
+  await checkSizes(p, screenshots)
   await capture('desktop-live')
   assert.equal(await p.locator('[data-side=original]').count(), 9)
   await button('Diagnostics').click()

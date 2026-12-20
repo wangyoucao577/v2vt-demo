@@ -100,3 +100,38 @@ export async function checkDisplay(page, dir) {
     pairs,
   )
 }
+
+export async function checkSizes(page, dir) {
+  const desktop = page.viewportSize()
+  const select = page.getByLabel('Text size')
+  for (const viewport of [{ width: 390, height: 844 }, desktop]) {
+    await page.setViewportSize(viewport)
+    const samples = []
+    for (const option of ['0', '1', '2', '3', '1']) {
+      await select.selectOption(option)
+      const last = page.locator('article').last()
+      await last.scrollIntoViewIfNeeded()
+      const sample = await last.evaluate((row) => {
+        const size = (side) =>
+          parseFloat(getComputedStyle(row.querySelector('[data-side=' + side + ']')).fontSize)
+        const reader = row.closest('.reader')
+        return {
+          original: size('original'),
+          translation: size('translation'),
+          count: reader.querySelectorAll('article').length,
+          overflow: reader.scrollWidth - reader.clientWidth,
+        }
+      })
+      assert.equal(sample.count, 9)
+      assert.equal(sample.overflow, 0)
+      samples.push(sample)
+      if (option === '3') await observe(page, dir, 'F18-largest-' + viewport.width, sample)
+    }
+    await observe(page, dir, 'F18-sizes-' + viewport.width, samples)
+    for (const field of ['original', 'translation']) {
+      const [small, normal, large, largest, restored] = samples.map((s) => s[field])
+      assert.ok(small > 0 && small < normal && normal < large && large < largest)
+      assert.equal(restored, normal)
+    }
+  }
+}
