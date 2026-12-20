@@ -417,8 +417,13 @@
     "gate": "屏幕常亮。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L2",
+        "ref": "f26-wake-lock-01"
+      }
+    ]
   },
   {
     "id": "F27",

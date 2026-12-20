@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
 import { checkHistory } from './history.mjs'
+import { watchLocks, exerciseLock, checkReleased } from './wake-lock.mjs'
 
 async function deliver(page, count) {
   const pairs = await page.evaluate((n) => window.deliver(n), count)
@@ -40,7 +41,7 @@ async function checkLatest(page, dir, name) {
 export async function checkScrolling(browser, url, mockRoute, dir) {
   const ctx = await browser.newContext({
     viewport: { width: 1024, height: 700 },
-    permissions: ['microphone'],
+    permissions: ['microphone', 'screen-wake-lock'],
     serviceWorkers: 'block',
   })
   try {
@@ -49,10 +50,12 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
     ctx.setDefaultTimeout(7500)
     await ctx.route('**/*', mockRoute)
     const page = await ctx.newPage()
+    await watchLocks(page)
     await page.goto(url)
     const button = (name) => page.getByRole('button', { name, exact: true })
     await button('Start Translation').click()
     await page.getByText('Listening', { exact: true }).first().waitFor()
+    await exerciseLock(page, dir)
     let previous = 0
     for (const count of [8, 12, 18]) {
       await deliver(page, count)
@@ -84,6 +87,7 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
     assert.ok(following.scrollTop > resumed.scrollTop)
     await button('Stop Translation').click()
     await button('Start Translation').waitFor()
+    await checkReleased(page, dir)
     await checkHistory(page, pairs, dir)
     assert.deepEqual(errors, [])
   } finally {
