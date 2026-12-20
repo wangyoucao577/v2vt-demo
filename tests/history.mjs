@@ -87,4 +87,48 @@ export async function checkHistory(page, pairs, dir) {
   const tab = await ctx.newPage()
   await tab.goto(url)
   await review(tab, pairs, dir, 'F23-reopened')
+  await checkDeletion(tab, dir)
+}
+
+async function checkDeletion(page, dir) {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await button('Start Translation').click()
+  await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
+  const expected = await page.evaluate(() => window.deliver(3))
+  await page.waitForFunction(() => document.querySelectorAll('.reader article').length === 3)
+  await button('Stop Translation').click()
+  await button('Start Translation').waitFor()
+  const list = page.locator('.record')
+  await list.nth(1).click()
+  await page.locator('.history-top').waitFor()
+  assert.equal(await page.locator('.reader article').count(), 30)
+  const before = await records(page)
+  assert.equal(before.total, 33)
+  assert.equal(before.items.length, 2)
+  const keep = before.items.find((item) => item.rows.length === 3)
+  assert.deepEqual(
+    keep.rows.map((row) => row.pair),
+    expected,
+  )
+
+  await button('Delete record').click()
+  await button('Cancel').click()
+  const cancelled = await records(page)
+  await observe(page, dir, 'F24-cancelled', cancelled)
+  assert.deepEqual(cancelled, before)
+  assert.equal(await list.count(), 2)
+
+  await button('Delete record').click()
+  await button('Delete').click()
+  await list.nth(1).waitFor({ state: 'detached' })
+  for (const step of ['deleted', 'reloaded']) {
+    if (step === 'reloaded') await page.reload()
+    await list.waitFor()
+    const remaining = await records(page)
+    await observe(page, dir, 'F24-' + step, remaining)
+    assert.deepEqual(remaining, { total: 3, items: [keep] })
+  }
+  await list.click()
+  await page.locator('.history-top').waitFor()
+  assert.equal(await page.locator('.reader article').count(), 3)
 }
