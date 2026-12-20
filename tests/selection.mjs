@@ -38,3 +38,28 @@ export async function checkSource(page, dir) {
     assert.ok(state.target.choices.includes(target))
   }
 }
+
+export async function checkTarget(page, dir) {
+  const target = page.getByLabel('Target language')
+  for (const [source, choices] of [
+    ['zh-CN', ['en-US']],
+    ['ja-JP', ['zh-CN']],
+    ['auto', ['zh-CN']],
+    ['en-US', ['zh-CN', 'ja-JP']],
+  ]) {
+    await page.getByLabel('Source language').selectOption(source)
+    const state = await readDirection(page, dir, 'F11-options-' + source)
+    assert.deepEqual(state.target.choices, choices)
+    assert.ok(choices.includes(state.target.value))
+  }
+  for (const [code, label] of [
+    ['ja-JP', 'Japanese'],
+    ['zh-CN', 'Chinese (Simplified)'],
+  ]) {
+    await target.selectOption(code)
+    const state = await readDirection(page, dir, 'F11-selected-' + code)
+    assert.equal(state.source.value, 'en-US')
+    assert.equal(state.target.value, code)
+    assert.equal(state.labels[1], label)
+  }
+}

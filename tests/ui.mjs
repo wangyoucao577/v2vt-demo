@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
 import { checkLanguagePreference } from './preferences.mjs'
-import { checkSource } from './selection.mjs'
+import { checkSource, checkTarget } from './selection.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
 const screenshots = process.env.TINGYI_SCREENSHOTS
@@ -181,7 +181,9 @@ try {
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
   assert.equal(await p.evaluate(() => window.mics.length), 0)
   await capture('desktop')
+  assert.equal(await p.getByLabel('Target language').inputValue(), 'zh-CN')
   await checkSource(p, screenshots)
+  await checkTarget(p, screenshots)
   for (const [w, h] of [
     [390, 844],
     [320, 568],

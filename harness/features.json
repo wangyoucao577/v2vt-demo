@@ -196,8 +196,13 @@
     "gate": "选择目标语言。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f11-browser-01"
+      }
+    ]
   },
   {
     "id": "F12",
