@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readBuild, verifyRelease } from '../tools/release-checks.ts'
 
 test('packaged Worker isolates static access, health checks, and per-identity API state', async () => {
   const key = () => randomBytes(16).toString('hex')
@@ -25,6 +26,7 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
   const health = await create({ sub: '', common_name: 'health-client' })
   const stranger = await create({ sub: 'two', email: 'other@example.org' })
   const certificate = key()
+  const build = await readBuild('dist')
   let remoteCalls = 0
   const mf = new Miniflare({
     host: '127.0.0.1',
@@ -38,6 +40,7 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
       ACCESS_ISSUER: issuer,
       ACCESS_AUD: audience,
       SITE_HOST: host,
+      VERSION: { id: 'fixture-version' },
       HEALTH_CLIENT_ID: 'health-client',
       TEST_CLIENT_ID: 'test-client',
       LOCAL_GUARD: 'unused',
@@ -54,7 +57,16 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
       }),
     },
     durableObjects: { RUNS: { className: 'Session', useSQLite: true } },
-    serviceBindings: { ASSETS: async () => new LocalResponse('fixture') },
+    serviceBindings: {
+      ASSETS: async (request) => {
+        const path = new URL(request.url).pathname
+        if (path === '/') return new LocalResponse(build.html, { headers: { 'content-type': 'text/html' } })
+        if (!build.assets.includes(path)) return new LocalResponse(null, { status: 404 })
+        return new LocalResponse(await build.readAsset(path), {
+          headers: { 'content-type': path.endsWith('.css') ? 'text/css' : 'application/javascript' },
+        })
+      },
+    },
     outboundService: async (req) => {
       if (req.url === issuer + '/cdn-cgi/access/certs')
         return LocalResponse.json({ keys: [{ ...pub, kid: 'sandbox', alg: 'RS256' }] })
@@ -76,6 +88,12 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
       body: data ? JSON.stringify(data) : undefined,
     })
   try {
+    await verifyRelease(
+      (path, authenticated, method) =>
+        call(path, authenticated ? health : '', method === 'POST' ? {} : undefined),
+      'fixture-version',
+      build,
+    )
     assert.equal((await call('/')).status, 403)
     assert.equal((await call('/api/health')).status, 403)
     assert.equal((await call('/assets/demo.js', stranger)).status, 403)
