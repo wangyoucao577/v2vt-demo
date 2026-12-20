@@ -34,8 +34,11 @@ const api={
   VERSION:'test',setLogLevel(){},disableLogUpload(){},checkSystemRequirements:()=>true,
   createClient:()=>({
     connectionState:'DISCONNECTED',on(){},removeAllListeners(){},
-    async join(){this.connectionState='CONNECTED'},async publish(){},async unpublish(){},async renewToken(){},
-    async leave(){this.connectionState='DISCONNECTED'},getLocalAudioStats(){return {sendBytes:Date.now(),sendBitrate:16000,sendPackets:31}}
+    async join(){this.connectionState='CONNECTED'},async publish(){this.started=performance.now()},async unpublish(){},async renewToken(){},
+    async leave(){this.connectionState='DISCONNECTED'},getLocalAudioStats(){
+      const ms=performance.now()-this.started
+      return {sendBytes:Math.floor(2*ms),sendBitrate:16000,sendPackets:Math.floor(ms/20)}
+    }
   }),
   createCustomAudioTrack:({mediaStreamTrack})=>({close:()=>mediaStreamTrack.stop()})
 }`
@@ -84,6 +87,7 @@ const mockRoute = async (route) => {
     const ok = (data) => route.fulfill({ json: data })
     if (op === 'config')
       return ok({
+        local: true,
         configured: true,
         provider: true,
         enabled: true,
