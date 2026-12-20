@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-async function readDirection(page, dir, name) {
+export async function readDirection(page, dir, name) {
   const select = async (label) =>
     page.getByLabel(label).evaluate((node) => ({
       value: node.value,
@@ -12,6 +12,10 @@ async function readDirection(page, dir, name) {
     source: await select('Source language'),
     target: await select('Target language'),
     labels: await page.locator('.direction .lang span').allInnerTexts(),
+    interface: await page.locator('html').getAttribute('lang'),
+    saved: await page.evaluate(() =>
+      ['source', 'target'].map((key) => localStorage.getItem('tingyi.' + key)),
+    ),
   }
   if (dir) {
     await page.screenshot({ path: join(dir, name + '.png') })

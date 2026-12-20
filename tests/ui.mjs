@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
-import { checkLanguagePreference } from './preferences.mjs'
+import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
@@ -177,6 +177,7 @@ try {
   await checkDefaultLanguage(browser, url, screenshots)
   await checkLanguageSwitch(browser, url, mockRoute, screenshots)
   await checkLanguagePreference(url, mockRoute, screenshots)
+  await checkDirectionPreference(url, mockRoute, screenshots)
   await p.goto(url, { waitUntil: 'networkidle' })
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
   assert.equal(await p.evaluate(() => window.mics.length), 0)
