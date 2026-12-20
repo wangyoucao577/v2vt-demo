@@ -299,8 +299,13 @@
     "gate": "一键开始同传。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f13-start-01"
+      }
+    ]
   },
   {
     "id": "F14",
