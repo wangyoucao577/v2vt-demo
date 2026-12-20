@@ -29,7 +29,7 @@ import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
 import { Reader } from './Reader.tsx'
-import { groups, label, report } from './diagnostics.ts'
+import { displayValue, groups, label, report } from './diagnostics.ts'
 import './style.css'
 
 const s = new Session()
@@ -222,14 +222,15 @@ function Toggle({ name, checked, set }: { name: string; checked: boolean; set: (
     </label>
   )
 }
+function inputName() {
+  const device = s.input.facts.device
+  return device === 'Route unavailable' ? txt(device) : device
+}
 function InputSelector() {
   const { t } = useTranslation()
   const list = s.devices.filter((d) => d.deviceId)
   const exact = list.find((d) => d.deviceId === s.device)
-  const shown =
-    s.input.facts.device === 'Route unavailable'
-      ? t('Route unavailable')
-      : s.input.facts.device || exact?.label || t('System default')
+  const shown = inputName() || exact?.label || t('System default')
   const disabled =
     s.stopping ||
     s.switching ||
@@ -330,7 +331,7 @@ function Diagnostics() {
             <h3>{txt(name)}</h3>
             {name === 'Input and capture' && (
               <>
-                <p>{s.input.facts.device || t('Microphone off')}</p>
+                <p>{inputName() || t('Microphone off')}</p>
                 <Meter big />
               </>
             )}
@@ -338,7 +339,7 @@ function Diagnostics() {
               {keys.map((k) => (
                 <div key={k}>
                   <dt>{label(k, locale() === 'zh-CN')}</dt>
-                  <dd>{txt(String(data[k] ?? '—'))}</dd>
+                  <dd>{displayValue(k, data[k])}</dd>
                 </div>
               ))}
             </dl>
