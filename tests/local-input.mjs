@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
 
+async function checkInputName(page, dir, name) {
+  const actual = await page.evaluate(() => window.inputs.at(-1).label)
+  const expected = actual || 'Route unavailable'
+  const button = (label) => page.getByRole('button', { name: label, exact: true })
+  const main = await page.locator('footer .device span').innerText()
+  await button('Settings').click()
+  const settings = await page.getByRole('dialog').locator('.device span').innerText()
+  await button('Close').click()
+  await button('Diagnostics').click()
+  const diagnostics = await page.locator('.diag section:first-of-type > p').innerText()
+  await observe(page, dir, 'F06-' + name, { actual, main, settings, diagnostics })
+  assert.equal(Boolean(actual), name !== 'unlabeled')
+  assert.deepEqual([main, settings, diagnostics], [expected, expected, expected])
+  await button('Close').click()
+  return actual
+}
+
 async function changeInputs(page, dir) {
   const chooser = page.locator('footer .device select')
   const choices = await chooser.evaluate((node) =>
@@ -9,6 +26,7 @@ async function changeInputs(page, dir) {
       .map((opt) => opt.index),
   )
   assert.ok(choices.length >= 2)
+  const labels = []
   for (const [i, index] of choices.slice(0, 2).entries()) {
     await chooser.selectOption({ index })
     if (!i) await page.getByRole('button', { name: 'Test microphone', exact: true }).click()
@@ -30,7 +48,15 @@ async function changeInputs(page, dir) {
     await observe(page, dir, 'F05-input-' + i, state)
     assert.ok(state.matches)
     assert.deepEqual(state.tracks, i ? ['ended', 'ended', 'live'] : ['ended', 'live'])
+    labels.push(await checkInputName(page, dir, 'input-' + i))
   }
+  assert.notEqual(labels[0], labels[1])
+  await page.evaluate(() => (window.omitLabel = true))
+  await chooser.selectOption({ index: 0 })
+  await page.waitForFunction(
+    () => window.inputs.length === 4 && !document.querySelector('footer select').disabled,
+  )
+  await checkInputName(page, dir, 'unlabeled')
   await page.getByRole('button', { name: 'End test' }).click()
   await page.waitForFunction(() => window.inputs.every((t) => t.readyState === 'ended'))
 }
@@ -62,6 +88,7 @@ export async function checkLocalInput(browser, url, dir) {
       window.inputs = []
       navigator.mediaDevices.getUserMedia = async (opts) => {
         const stream = await open(opts)
+        if (window.omitLabel) Object.defineProperty(stream.getAudioTracks()[0], 'label', { value: '' })
         window.inputs.push(...stream.getAudioTracks())
         return stream
       }
@@ -89,6 +116,9 @@ export async function checkLocalInput(browser, url, dir) {
     await value('Nonzero samples')
       .filter({ hasText: /^[1-9]/ })
       .waitFor()
+    // Frames can arrive before device enumeration finishes and input timing is published.
+    await value('Input · ms').filter({ hasText: /^\d+$/ }).waitFor()
+    await value('Peak').filter({ hasText: /[1-9]/ }).waitFor()
     const sample = await panel
       .locator('dl div')
       .evaluateAll((rows) =>
