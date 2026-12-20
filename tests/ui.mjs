@@ -7,7 +7,7 @@ import { checkBilingual, checkDisplay, checkSizes } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
-import { checkMobileLayout } from './layout.mjs'
+import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
 const screenshots = process.env.TINGYI_SCREENSHOTS
@@ -189,6 +189,7 @@ try {
   assert.equal(await p.getByLabel('Target language').inputValue(), 'zh-CN')
   await checkSource(p, screenshots)
   await checkTarget(p, screenshots)
+  await checkDesktopLayout(p, screenshots, false)
   for (const [w, h] of [
     [390, 844],
     [320, 568],
@@ -218,6 +219,7 @@ try {
   await checkDisplay(p, screenshots)
   await checkBilingual(p, screenshots)
   await checkSizes(p, screenshots)
+  await checkDesktopLayout(p, screenshots, true)
   await capture('desktop-live')
   assert.equal(await p.locator('[data-side=original]').count(), 9)
   await button('Diagnostics').click()

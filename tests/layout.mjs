@@ -112,3 +112,37 @@ export async function checkMobileLayout(browser, url, mockRoute, dir) {
     await page.close()
   }
 }
+
+export async function checkDesktopLayout(page, dir, live) {
+  const original = page.viewportSize()
+  const nav = page.getByRole('navigation')
+  const desktops = [
+    [1024, 768],
+    [1099, 700],
+    [1100, 700],
+    [1366, 768],
+    [1920, 1080],
+  ]
+  for (const lang of ['en-US', 'zh-CN']) {
+    const zh = lang === 'zh-CN'
+    await nav.locator('select').selectOption(lang)
+    for (const [width, height] of desktops) {
+      await page.setViewportSize({ width, height })
+      const state = await measure(page, live)
+      state.sidebar = await nav.isVisible()
+      const name = ['F28', lang, live ? 'live' : 'ready', width].join('-')
+      await observe(page, dir, name, state)
+      assert.deepEqual(state.problems, [], name + ' ' + state.problems)
+      assert.equal(state.language, lang)
+      assert.equal(state.sidebar, width >= 1100)
+      assert.ok(state.readerHeight > height / 2)
+      if (!state.sidebar) {
+        await page.getByRole('button', { name: zh ? '打开菜单' : 'Open menu' }).click()
+      }
+      await nav.getByText(zh ? '历史记录' : 'History', { exact: true }).waitFor()
+      if (!state.sidebar) await nav.getByRole('button', { name: zh ? '关闭' : 'Close' }).click()
+    }
+  }
+  await page.setViewportSize(original)
+  await nav.locator('select').selectOption('en-US')
+}
