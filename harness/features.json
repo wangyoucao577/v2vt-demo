@@ -70,8 +70,13 @@
     "gate": "10 秒内区分无有效输入、上行停滞、有上行但无字幕等情况，并给出有证据支持的诊断",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "e6-signal-01"
+      }
+    ]
   },
   {
     "id": "E7",
