@@ -442,8 +442,13 @@
     "gate": "异常退出后的内容恢复。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f25-recovery-01"
+      }
+    ]
   },
   {
     "id": "F26",

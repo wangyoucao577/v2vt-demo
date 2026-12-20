@@ -10,7 +10,10 @@ if (
   resolve(output).startsWith(resolve('.') + '/')
 )
   throw Error('Local opt-in required')
-const url = 'http://127.0.0.1:4174'
+const port = process.env.TINGYI_PORT || '4174'
+if (!/^\d{4,5}$/.test(port)) throw Error('Invalid loopback port')
+const url = 'http://127.0.0.1:' + port
+const crash = process.env.TINGYI_CRASH_TEST === 'yes'
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -30,12 +33,13 @@ await ctx.addCookies([
     value: await readFile(resolve(state, 'local-session'), 'utf8'),
   },
 ])
-const p = await ctx.newPage()
+ctx.setDefaultTimeout(12000)
+let p = await ctx.newPage()
 const result = { start: Date.now(), ops: [], errors: [] }
-p.on('request', (r) => {
+ctx.on('request', (r) => {
   if (r.url().startsWith(url + '/api/')) result.ops.push(new URL(r.url()).pathname)
 })
-p.on('pageerror', (e) => result.errors.push(e.name))
+ctx.on('weberror', (e) => result.errors.push(e.error().name))
 const ctrl = async (op, id) => {
   const r = await ctx.request.post(url + '/api/' + op, {
     headers: { Origin: url, 'X-TingYi': '1' },
@@ -52,6 +56,15 @@ const status = () =>
     issue: document.querySelector('aside')?.textContent,
     messages: Number(document.querySelector('[data-stat=messages]')?.textContent || 0),
   }))
+const pairs = () =>
+  p.evaluate(() =>
+    [...document.querySelectorAll('article')].flatMap((row) => {
+      const finals = [...row.querySelectorAll('p[data-final=true]')]
+      return finals.length === 2
+        ? [[row.dataset.segment, row.dataset.row, ...finals.map((part) => part.textContent)]]
+        : []
+    }),
+  )
 const captions = () =>
   p.waitForFunction(
     () => Number(document.querySelector('[data-stat=translationFinal]')?.textContent || 0) > 0,
@@ -59,37 +72,90 @@ const captions = () =>
     { timeout: 35000 },
   )
 let id
+let deadline
 try {
   await p.goto(url, { waitUntil: 'networkidle' })
+  if (crash) await p.getByLabel('Original', { exact: true }).check()
   await p.getByRole('button', { name: 'Start Translation' }).click()
   await p.waitForFunction(() => sessionStorage.getItem('tyLast'))
   id = await p.evaluate(() => sessionStorage.getItem('tyLast'))
+  if (crash) {
+    deadline = setTimeout(() => {
+      result.deadline = true
+      void ctrl('stop', id).catch(() => {})
+    }, 75000)
+  }
   await captions()
+  if (crash)
+    await p.waitForFunction(
+      () =>
+        Number(document.querySelector('[data-stat=translationFinal]')?.textContent) >= 2 &&
+        document.querySelector('[data-stat=unsaved]')?.textContent === '0',
+      null,
+      { timeout: 20000 },
+    )
   result.before = await status()
   const first = await ctrl('status', id)
+  const initial = await pairs()
   result.reload = Date.now()
-  await p.reload()
+  if (crash) {
+    assert.ok(initial.length >= 2)
+    const crashed = p.waitForEvent('crash')
+    const session = await ctx.newCDPSession(p)
+    void session.send('Page.crash').catch(() => {})
+    await crashed
+    result.crashed = Date.now()
+    await p.close().catch(() => {})
+    p = await ctx.newPage()
+    await p.goto(url, { waitUntil: 'networkidle' })
+    await p.locator('.record').click()
+    await p.locator('.history-top').waitFor()
+    const recovered = await pairs()
+    assert.deepEqual(recovered.slice(0, initial.length), initial)
+    result.recoveredPairs = initial.length
+    await p.getByRole('button', { name: 'Resume translation' }).click()
+  } else await p.reload()
   await captions()
   result.after = await status()
   const next = await ctrl('status', id)
   result.epoch = next.epoch
   result.reused = first.agentId === next.agentId && !!first.agentId
+  if (crash) {
+    await p.waitForFunction(
+      (n) =>
+        [...document.querySelectorAll('article')].filter(
+          (row) => row.querySelectorAll('p[data-final=true]').length === 2,
+        ).length > n,
+      initial.length,
+    )
+    result.gapMarked = (await p.locator('.gap').count()) > 0
+    result.sameRecord = await p.evaluate((id) => sessionStorage.getItem('tyLast') === id, id)
+    assert.ok(result.gapMarked && result.sameRecord)
+  }
   await p.getByRole('button', { name: 'Stop Translation' }).click()
-  await p.waitForFunction(
-    () => document.querySelector('.status').textContent === 'Microphone off',
-    null,
-    { timeout: 35000 },
-  )
-  assert.ok(
-    result.reused && next.epoch === 2 && result.ops.filter((x) => x === '/api/start').length === 1,
-  )
+  await p.waitForFunction(() => document.querySelector('.status').textContent === 'Microphone off', null, {
+    timeout: 35000,
+  })
+  assert.ok(result.reused && next.epoch === 2 && result.ops.filter((x) => x === '/api/start').length === 1)
   assert.ok(result.after.rows >= result.before.rows)
+  if (crash) {
+    const finished = await pairs()
+    assert.deepEqual(finished.slice(0, initial.length), initial)
+    await p.reload({ waitUntil: 'networkidle' })
+    await p.locator('.record').click()
+    await p.locator('.history-top').waitFor()
+    assert.deepEqual(await pairs(), finished)
+    assert.ok((await p.locator('.gap').count()) > 0)
+    result.reloadedPairs = finished.length
+    assert.ok(!result.deadline && result.reloadedPairs > result.recoveredPairs)
+  }
   result.complete = true
 } catch (e) {
   result.failure = e.name
-  result.after = await status()
+  result.after = await status().catch(() => null)
   process.exitCode = 1
 } finally {
+  clearTimeout(deadline)
   try {
     if (id) {
       let r = await ctrl('stop', id)
