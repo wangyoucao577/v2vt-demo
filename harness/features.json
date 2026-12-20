@@ -128,11 +128,15 @@
     "gate": "界面语言切换不影响进行中的同传。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
+    "status": "READY FOR VERIFY",
     "evidence": [
       {
         "level": "L1",
         "ref": "f04-browser-01"
+      },
+      {
+        "level": "L3",
+        "ref": "f04-live-01"
       }
     ]
   },
