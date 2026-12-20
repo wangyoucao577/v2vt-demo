@@ -101,9 +101,13 @@ export class Session {
   }
   get stats() {
     const f = this.input.facts
+    const track = this.input.track
     return {
       ...this.metrics,
       ...this.transport?.metrics,
+      access: this.input.lastAccess,
+      track: !track ? 'Off' : track.readyState === 'ended' ? 'Ended' : track.muted ? 'Input muted' : 'Live',
+      peak: track ? f.peak.toFixed(4) : this.metrics.peak,
       sampleRate: f.rate || this.metrics.sampleRate || 0,
       windows: f.frames || this.metrics.windows || 0,
       nonzero: f.nonzero || this.metrics.samplesObserved || 0,
@@ -112,6 +116,7 @@ export class Session {
       commits: this.store.committed,
       unsaved: this.store.unsaved,
       wakeLock: this.awake ? 'On' : 'Off',
+      remoteSubscription: 'Unknown',
       remoteAudio: 'Unknown',
     }
   }
