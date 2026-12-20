@@ -313,8 +313,13 @@
     "gate": "正常结束同传。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f14-stop-01"
+      }
+    ]
   },
   {
     "id": "F15",
