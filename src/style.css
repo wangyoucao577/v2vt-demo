@@ -1028,9 +1028,6 @@ aside button {
   .device span {
     max-width: none;
   }
-  .mic .meter i:nth-child(n + 10) {
-    display: none;
-  }
   .actions {
     grid-column: 1/-1;
     grid-row: 3;
@@ -1082,9 +1079,6 @@ aside button {
   .wake span {
     display: none;
   }
-  .mic .meter {
-    display: none;
-  }
   .run-state small {
     max-width: 100px;
   }
@@ -1093,6 +1087,17 @@ aside button {
   }
   .empty p {
     font-size: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .mic .meter {
+    flex: none;
+  }
+  .mic .meter [role='meter'] {
+    gap: 1px;
+  }
+  .mic .meter i {
+    width: 2px;
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {
@@ -1242,15 +1247,19 @@ aside button {
   }
   .direction svg,
   .size:before,
-  .mic .meter,
   .wake {
     display: none;
   }
   .direction > svg {
     display: block;
   }
+  .mic {
+    flex: 1;
+    justify-content: center;
+    gap: 6px;
+  }
   .mic .device span {
-    max-width: 83px;
+    max-width: none;
   }
   .actions .stop,
   .actions .primary {
