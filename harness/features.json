@@ -321,8 +321,13 @@
     "gate": "一键回到最新字幕。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f21-browser-01"
+      }
+    ]
   },
   {
     "id": "F22",

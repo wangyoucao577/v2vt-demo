@@ -71,6 +71,12 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
       assert.ok(Math.abs(state.offset - paused.offset) <= 1)
       assert.ok(state.distance > paused.distance && state.jump && !state.latestVisible)
     }
+    await button('Back to latest').click()
+    const resumed = await checkLatest(page, dir, 'F21-return')
+    assert.equal(resumed.count, 26)
+    await deliver(page, 30)
+    const following = await checkLatest(page, dir, 'F21-follow')
+    assert.ok(following.scrollTop > resumed.scrollTop)
     await button('Stop Translation').click()
     await button('Start Translation').waitFor()
     assert.deepEqual(errors, [])
