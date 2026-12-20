@@ -8,6 +8,7 @@ import { checkDirectionPreference, checkLanguagePreference } from './preferences
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
 import { checkSettings } from './settings.mjs'
+import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
@@ -231,6 +232,14 @@ try {
   assert.equal(calls.filter((x) => x === 'start').length, 1)
   await button('诊断').click()
   await checkDiagnosticLanguage(p, screenshots, 'zh-CN')
+  const metric = (label) => p.getByRole('dialog').getByText(label, { exact: true }).locator('+ dd')
+  const timing = {}
+  for (const label of ['消息数', '原文定稿', '译文定稿', '入会 · ms', '订阅 · ms', '最近有效字幕时间']) {
+    timing[label] = await metric(label).innerText()
+    assert.notEqual(timing[label], '—')
+  }
+  assert.match(timing['最近有效字幕时间'], /\d+:\d+:\d+/)
+  await observe(p, screenshots, 'F29-transport', timing)
   // Intercept the write in this isolated page. Do not touch the system clipboard.
   await p.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -325,6 +334,7 @@ try {
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSettings(browser, url, mockRoute, screenshots)
+  await checkLocalInput(browser, url, screenshots)
   assert.equal(events.length, 0)
   assert.deepEqual(errors, [])
   console.log(

@@ -16,6 +16,7 @@ export class Microphone {
   private reader?: ReadableStreamDefaultReader<AudioFrame>
   private audio?: AudioContext
   facts = emptyInput()
+  lastAccess = 'Unknown'
   private generation = 0
   get track() {
     return this.stream?.getAudioTracks()[0]
@@ -25,18 +26,25 @@ export class Microphone {
   }
   async open(device: string, changed: () => void, ended: () => void) {
     this.close()
+    this.lastAccess = 'Unknown'
     const generation = this.generation
     const ctx = (this.audio = new AudioContext())
     void ctx.resume().catch(() => {})
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: device ? { deviceId: { exact: device } } : true,
-        video: false,
-      })
+      const stream = await navigator.mediaDevices
+        .getUserMedia({
+          audio: device ? { deviceId: { exact: device } } : true,
+          video: false,
+        })
+        .catch((error) => {
+          if (generation === this.generation && error?.name === 'NotAllowedError') this.lastAccess = 'Denied'
+          throw error
+        })
       if (generation !== this.generation) {
         stream.getTracks().forEach((t) => t.stop())
         throw new DOMException('Cancelled', 'AbortError')
       }
+      this.lastAccess = 'Granted'
       this.stream = stream
       const track = stream.getAudioTracks()[0]
       void ctx.resume().catch(() => {})

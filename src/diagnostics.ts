@@ -1,9 +1,11 @@
 import type { Session } from './session.ts'
-import { isKnownMessage, localText } from './i18n.ts'
+import { isKnownMessage, locale, localText } from './i18n.ts'
 
 export const groups = [
   [
     'Input and capture',
+    'access',
+    'track',
     'sampleRate',
     'windows',
     'nonzero',
@@ -35,6 +37,7 @@ export const groups = [
     'RTM',
     'subscription',
     'messages',
+    'lastCaptionAt',
     'invalid',
     'filtered',
     'filter',
@@ -60,6 +63,7 @@ export const groups = [
     'Service and timing',
     'agent',
     'remote',
+    'remoteSubscription',
     'remoteAudio',
     'serverState',
     'response',
@@ -75,6 +79,8 @@ export const groups = [
   ],
 ]
 const labels: Record<string, [string, string]> = {
+  access: ['Last microphone request', '最近一次麦克风授权请求'],
+  track: ['Audio track', '音轨状态'],
   sampleRate: ['Sample rate · Hz', '采样率 · Hz'],
   windows: ['Analysis windows', '分析窗口'],
   nonzero: ['Nonzero samples', '非零样本'],
@@ -98,6 +104,7 @@ const labels: Record<string, [string, string]> = {
   leaveMs: ['Leave · ms', '退出 · ms'],
   subscription: ['Subscription', '订阅状态'],
   messages: ['Messages', '消息数'],
+  lastCaptionAt: ['Last valid caption', '最近有效字幕时间'],
   invalid: ['Parse failures', '解析失败'],
   filtered: ['Filtered', '已过滤'],
   filter: ['Filter reason', '过滤原因'],
@@ -117,6 +124,7 @@ const labels: Record<string, [string, string]> = {
   gaps: ['Interruptions', '中断次数'],
   agent: ['Agent ID', 'Agent ID'],
   remote: ['Agent', '远端状态'],
+  remoteSubscription: ['Server subscription evidence', '远端订阅证据'],
   remoteAudio: ['Server audio evidence', '远端采音证据'],
   serverState: ['Last confirmed state', '最近确认状态'],
   response: ['HTTP', 'HTTP'],
@@ -135,6 +143,8 @@ export function label(key: string, zh: boolean) {
 }
 // Translate only display states. Identifiers, measurements and exported stats must remain literal.
 const stateFields = new Set([
+  'access',
+  'track',
   'wakeLock',
   'RTC',
   'RTM',
@@ -144,11 +154,13 @@ const stateFields = new Set([
   'rttMs',
   'filter',
   'remote',
+  'remoteSubscription',
   'remoteAudio',
   'serverState',
   'stopProof',
 ])
 export function displayValue(key: string, value: string | number | undefined) {
+  if (key === 'lastCaptionAt' && typeof value === 'number') return new Date(value).toLocaleString(locale())
   return typeof value === 'string' && stateFields.has(key) ? localText(value) : value ?? '—'
 }
 // Exports cannot use localText's fallback to the original string for unknown input.

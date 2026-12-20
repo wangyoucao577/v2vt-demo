@@ -90,6 +90,7 @@ export class Transport {
       this.count(event.side)
       if (event.final) this.count(event.side + 'Final')
       this.lastMessage = performance.now()
+      this.metrics.lastCaptionAt = event.received
       if (event.side === 'original') this.lastOriginal = this.lastMessage
       else this.lastTranslation = this.lastMessage
       this.accept(event)
