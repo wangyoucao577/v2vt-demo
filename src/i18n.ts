@@ -270,6 +270,7 @@ const zh: Record<string, string> = {
   On: '已开启',
 }
 const en = Object.fromEntries(Object.keys(zh).map((k) => [k, k]))
+export const isKnownMessage = (text: string) => Object.hasOwn(en, text)
 export const locale = () => (i18n.language === 'zh-CN' ? 'zh-CN' : 'en-US')
 void i18n.use(initReactI18next).init({
   lng: preference('ui') === 'zh-CN' ? 'zh-CN' : 'en-US',

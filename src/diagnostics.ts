@@ -1,5 +1,5 @@
 import type { Session } from './session.ts'
-import { localText } from './i18n.ts'
+import { isKnownMessage, localText } from './i18n.ts'
 
 export const groups = [
   [
@@ -151,6 +151,12 @@ const stateFields = new Set([
 export function displayValue(key: string, value: string | number | undefined) {
   return typeof value === 'string' && stateFields.has(key) ? localText(value) : value ?? '—'
 }
+// Exports cannot use localText's fallback to the original string for unknown input.
+function exportableText(key: string, value: string) {
+  if (key === 'sdk') return /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value)
+  if (key === 'rms' || key === 'peak') return /^[01]\.\d{4,5}$/.test(value)
+  return stateFields.has(key) && isKnownMessage(value)
+}
 export function report(s: Session) {
   const safe: Record<string, string | number> = {}
   const stats: Record<string, string | number> = s.stats
@@ -158,7 +164,7 @@ export function report(s: Session) {
     if (['uid', 'channel', 'agent', 'reason'].includes(k)) continue
     const value = stats[k]
     if (typeof value === 'number' && Number.isFinite(value)) safe[k] = value
-    else if (typeof value === 'string' && /^[\w .:-]{1,28}$/.test(value)) safe[k] = value
+    else if (typeof value === 'string' && exportableText(k, value)) safe[k] = value
   }
   return JSON.stringify(
     {
@@ -168,11 +174,11 @@ export function report(s: Session) {
       rtm: '2.3.0',
       browser: navigator.userAgent.match(/(?:Chrome|Version|Firefox|Edg)\/[\d.]+/g),
       platform: navigator.userAgent.match(/(?:Mac OS X|iPhone OS|Windows NT|Android) [\d_.]+/)?.[0],
-      phase: localText(s.phase),
+      phase: localText(isKnownMessage(s.phase) ? s.phase : 'Unknown'),
       network: navigator.onLine ? 'online' : 'offline',
       stats: safe,
       events: s.events
-        .filter((e) => !e.text.includes(' · '))
+        .filter((e) => isKnownMessage(e.text))
         .map((e) => ({ time: new Date(e.time).toISOString(), state: localText(e.text) })),
     },
     null,
