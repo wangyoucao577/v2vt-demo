@@ -114,8 +114,13 @@
     "gate": "记住上次界面语言。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f03-interface-preference-01"
+      }
+    ]
   },
   {
     "id": "F04",
