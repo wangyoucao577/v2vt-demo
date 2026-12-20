@@ -1,0 +1,141 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { protectStorage, type Row } from './core.ts'
+
+export type Summary = {
+  id: string
+  source: string
+  target?: string
+  started: number
+  ended?: number
+  stop?: string
+  gaps: number[]
+  runId?: string
+  epoch?: number
+  elapsed?: number
+  last?: number
+  interrupted?: boolean
+  segment?: number
+  createdRemote?: boolean
+}
+interface Records extends DBSchema {
+  runs: { key: string; value: Summary }
+  captions: { key: string; value: Row; indexes: { run: string } }
+}
+let handle: Promise<IDBPDatabase<Records>> | undefined
+function db() {
+  if (!handle) {
+    handle = openDB<Records>('tingyi-checks', 1, {
+      upgrade(store) {
+        store.createObjectStore('runs', { keyPath: 'id' })
+        store.createObjectStore('captions', { keyPath: 'id' }).createIndex('run', 'run')
+      },
+      blocking() {
+        void handle?.then((x) => x.close())
+        handle = undefined
+      },
+      terminated() {
+        handle = undefined
+      },
+    }).catch((err) => {
+      handle = undefined
+      throw err
+    })
+  }
+  return handle
+}
+export async function saveSummary(record: Summary) {
+  const snapshot = structuredClone(record)
+  const tx = (await db()).transaction('runs', 'readwrite')
+  const before = await tx.store.get(record.id)
+  if (
+    !before ||
+    (before.segment ?? 0) < (snapshot.segment ?? 0) ||
+    ((before.segment ?? 0) === (snapshot.segment ?? 0) && (before.epoch ?? 0) <= (snapshot.epoch ?? 0))
+  ) {
+    await tx.store.put(snapshot)
+  }
+  await tx.done
+}
+export async function historyList() {
+  return (await (await db()).getAll('runs')).sort((a, b) => b.started - a.started)
+}
+export async function readRun(id: string) {
+  const tx = (await db()).transaction(['runs', 'captions'])
+  const [run, rows] = await Promise.all([
+    tx.objectStore('runs').get(id),
+    tx.objectStore('captions').index('run').getAll(id),
+  ])
+  return { run, rows }
+}
+export async function removeRecord(id: string) {
+  const tx = (await db()).transaction(['runs', 'captions'], 'readwrite')
+  const summary = await tx.objectStore('runs').get(id)
+  if (!summary?.ended || summary.stop === 'pending') return false
+  let cursor = await tx.objectStore('captions').index('run').openCursor(id)
+  while (cursor) {
+    await cursor.delete()
+    cursor = await cursor.continue()
+  }
+  await tx.objectStore('runs').delete(id)
+  await tx.done
+  return true
+}
+export async function ownRecord(id: string): Promise<(() => void) | null> {
+  if (!navigator.locks) return () => {}
+  return new Promise((done, fail) => {
+    void navigator.locks
+      .request('tingyi:' + id, { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          done(null)
+          return
+        }
+        return new Promise<void>((release) => done(release))
+      })
+      .catch(fail)
+  })
+}
+export class Queue {
+  private dirty = new Map<string, Row>()
+  private firstError?: number
+  private saving?: Promise<void>
+  committed = 0
+  get unsaved() {
+    return this.dirty.size
+  }
+  get failed() {
+    return this.firstError !== undefined
+  }
+  put(row: Row) {
+    this.dirty.set(row.id, row)
+    if (!this.failed) void this.flush()
+  }
+  overLimit() {
+    if (!this.failed) return false
+    const size = new Blob([JSON.stringify([...this.dirty.values()])]).size
+    return protectStorage(this.firstError, size, performance.now())
+  }
+  async flush() {
+    if (!this.saving && this.unsaved)
+      this.saving = this.write().finally(() => {
+        this.saving = undefined
+      })
+    await this.saving
+  }
+  private async write() {
+    try {
+      const store = await db()
+      while (this.dirty.size) {
+        const rows = [...this.dirty.values()]
+        const tx = store.transaction(['runs', 'captions'], 'readwrite')
+        const valid = await tx.objectStore('runs').get(rows[0].run)
+        if (!valid) throw new Error('Record missing')
+        await Promise.all([...rows.map((r) => tx.objectStore('captions').put(r)), tx.done])
+        for (const row of rows) if (this.dirty.get(row.id) === row) this.dirty.delete(row.id)
+        this.committed += rows.length
+      }
+      this.firstError = undefined
+    } catch {
+      this.firstError ??= performance.now()
+    }
+  }
+}

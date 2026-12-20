@@ -1,0 +1,856 @@
+import { Microphone } from './input.ts'
+import { Problem, control, safeError, type Ticket } from './api.ts'
+import { defaultPairs, isPair, type Config } from './contract.ts'
+import { inputStatus, merge, warning, type Caption, type Row } from './core.ts'
+import {
+  Queue,
+  saveSummary,
+  readRun,
+  historyList,
+  ownRecord,
+  removeRecord,
+  type Summary,
+} from './storage.ts'
+import { Transport, sdkModules, within, type Stats } from './transport.ts'
+import { terminal, type Run } from '../worker/lifecycle.ts'
+import { preference, remember } from './i18n.ts'
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const randomId = () => crypto.randomUUID().replaceAll('-', '')
+type Mode = 'mic' | 'link' | 'live'
+export class Session {
+  config: Config = { configured: false, enabled: false, provider: false, pairs: defaultPairs }
+  checked = ''
+  phase = 'Ready'
+  error = ''
+  note = ''
+  source = preference('source', 'en-US')
+  target = preference('target', 'zh-CN')
+  device = preference('device')
+  devices: MediaDeviceInfo[] = []
+  metrics: Stats = {}
+  input = new Microphone()
+  transport?: Transport
+  summary?: Summary
+  history: Summary[] = []
+  store = new Queue()
+  rows = new Map<string, Row>()
+  changes = 0
+  active = false
+  switching = false
+  stopping = false
+  busy = false
+  mode: Mode = 'mic'
+  startTime = 0
+  elapsed = 0
+  events: Array<{ time: number; text: string }> = []
+  private accumulated = 0
+  private revision = 0
+  private pending?: Microphone
+  private watch?: number
+  private loudSince = 0
+  private agent?: Run
+  private heartbeatAt = 0
+  private wakeLock?: WakeLockSentinel
+  private lastSound = 0
+  private processing = false
+  private renewalAt = Infinity
+  private renewing = false
+  private failedAt = 0
+  private unlock?: () => void
+  private openGap = false
+  private summaryError?: number
+  private lastWrite = 0
+  private tab = new BroadcastChannel('tingyi-history')
+  private listeners = new Set<() => void>()
+  private version = 0
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+  snapshot = () => this.version
+  notify = () => {
+    this.version++
+    this.listeners.forEach((f) => f())
+  }
+  private log(text: string) {
+    if (this.events[0]?.text !== text)
+      this.events = [{ text, time: Date.now() }, ...this.events.slice(0, 79)]
+  }
+  private setPhase(text: string) {
+    this.phase = text
+    this.log(text)
+    this.notify()
+  }
+  get awake() {
+    return !!this.wakeLock && !this.wakeLock.released
+  }
+  get failed() {
+    return this.store.failed || this.summaryError !== undefined
+  }
+  get pendingStop() {
+    return this.summary?.stop === 'pending'
+  }
+  get interrupted() {
+    return !!this.summary?.interrupted && !this.active && !this.stopping
+  }
+  get validPair() {
+    return isPair(this.config.pairs, this.source, this.target)
+  }
+  get stats() {
+    const f = this.input.facts
+    return {
+      ...this.metrics,
+      ...this.transport?.metrics,
+      sampleRate: f.rate || this.metrics.sampleRate || 0,
+      windows: f.frames || this.metrics.windows || 0,
+      nonzero: f.nonzero || this.metrics.samplesObserved || 0,
+      rms: f.level.toFixed(5),
+      gaps: Math.ceil((this.summary?.gaps.length ?? 0) / 2),
+      commits: this.store.committed,
+      unsaved: this.store.unsaved,
+      wakeLock: this.awake ? 'On' : 'Off',
+      remoteAudio: 'Unknown',
+    }
+  }
+  constructor() {
+    this.tab.onmessage = () => void this.refresh()
+    navigator.mediaDevices?.addEventListener('devicechange', () => void this.list())
+    window.addEventListener('offline', () => this.gap('Network offline'))
+    window.addEventListener('online', () => {
+      if (this.active) {
+        this.note = 'Network restored · checking streams'
+        this.heartbeatAt = 0
+        void this.input.wake().catch(() => {})
+        this.notify()
+      }
+    })
+    window.addEventListener('pagehide', () => {
+      if (!this.active) return
+      if (this.mode === 'live' && this.summary) {
+        this.gap('Interrupted')
+        this.summary.interrupted = true
+        void this.persist()
+      }
+      this.active = false
+      this.revision++
+      clearInterval(this.watch)
+      this.input.close()
+      this.pending?.close()
+      void this.transport?.close().catch(() => {})
+      void this.store.flush()
+      this.release()
+    })
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) void this.init()
+    })
+    document.addEventListener('visibilitychange', () => {
+      void this.store.flush()
+      if (!this.active) return
+      if (document.hidden) {
+        void this.persist()
+        return
+      }
+      void this.screen()
+      this.heartbeatAt = 0
+      void this.input.wake().catch(() => this.gap('Audio paused · resume input'))
+      if (this.summary?.last && Date.now() - this.summary.last > 5000) this.gap('Recovering')
+      this.notify()
+    })
+    setInterval(() => {
+      if (this.failed) void this.retrySave()
+    }, 2000)
+  }
+  private release() {
+    this.unlock?.()
+    this.unlock = undefined
+    void this.wakeLock?.release().catch(() => {})
+    this.wakeLock = undefined
+  }
+  async refresh() {
+    try {
+      this.history = await historyList()
+      if (
+        !this.active &&
+        !this.stopping &&
+        this.summary &&
+        !this.history.some((x) => x.id === this.summary?.id) &&
+        !this.store.unsaved
+      )
+        this.clear()
+    } catch {
+      this.error = 'Storage unavailable'
+    }
+    this.notify()
+  }
+  async remove(id: string) {
+    if (this.summary?.id === id && (this.active || this.store.unsaved || this.failed)) return false
+    const release = await ownRecord(id)
+    if (!release) return false
+    try {
+      const deleted = await removeRecord(id)
+      if (deleted) {
+        if (this.summary?.id === id) this.clear()
+        this.tab.postMessage('changed')
+        await this.refresh()
+      }
+      return deleted
+    } finally {
+      release()
+    }
+  }
+  clear() {
+    if (this.active || this.stopping || this.store.unsaved || this.failed) return
+    this.summary = undefined
+    this.rows.clear()
+    this.changes++
+    this.elapsed = 0
+    this.error = this.note = ''
+    this.store = new Queue()
+    this.agent = undefined
+    sessionStorage.removeItem('tyLast')
+    this.setPhase('Ready')
+  }
+  async init() {
+    this.busy = true
+    try {
+      this.config = await control<Config>('config', '')
+      if (!this.validPair) [this.source, this.target] = this.config.pairs[0]
+      await Promise.all([this.list(), this.refresh()])
+      const last = sessionStorage.getItem('tyLast')
+      const run = this.history.find((r) => r.id === last)
+      if (!run) return
+      if (run.ended && !run.interrupted && !run.stop?.includes('pending')) {
+        await this.restoreView(run.id)
+        return
+      }
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
+      if (nav?.type !== 'reload' && !run.interrupted) return
+      await this.restoreView(run.id)
+      if (this.pendingStop) {
+        await this.previous()
+        return
+      }
+      if (this.summary) this.summary.interrupted = true
+      this.phase = 'Interrupted'
+      this.note = 'Interrupted. Continue when ready.'
+      if (nav?.type === 'reload' && this.config.enabled) {
+        const permission = await navigator.permissions
+          .query({ name: 'microphone' as PermissionName })
+          .catch(() => null)
+        if (permission?.state === 'granted') {
+          this.busy = false
+          await this.begin('live', run.id)
+        }
+      }
+    } catch (e) {
+      this.error = safeError(e)
+    } finally {
+      this.busy = false
+      this.notify()
+    }
+  }
+  async restoreView(id: string) {
+    const { run, rows } = await readRun(id)
+    if (!run) throw new Problem('Unable to load this record')
+    this.summary = run
+    this.rows = new Map(rows.map((row) => [row.key, row]))
+    this.changes++
+    this.phase = run.interrupted ? 'Interrupted' : 'Previous local record'
+    this.elapsed = run.elapsed ?? ((run.ended ?? run.started) - run.started) / 1000
+    this.notify()
+  }
+  async previous() {
+    if (!this.summary) return
+    try {
+      const r = await control('status', this.currentId)
+      this.updateRemote(r)
+      this.note = terminal(r) ? 'Stop confirmed' : 'Previous run unconfirmed · check stop'
+      if (terminal(r)) {
+        this.summary.stop = r.phase
+        this.summary.ended ??= Date.now()
+        await this.persist()
+        await this.refresh()
+      }
+    } catch {
+      this.note = 'Previous status unavailable'
+    }
+    this.notify()
+  }
+  async checkConfig() {
+    this.checked = 'Checking…'
+    this.notify()
+    try {
+      this.config = await control<Config>('config', '')
+      if (!this.config.configured || !this.config.provider) {
+        this.checked = 'Not configured'
+        return
+      }
+      const p = await control<{ http: number; reason: string }>('probe', randomId())
+      this.checked =
+        p.http === 200 && p.reason === 'LIST_AVAILABLE' ? 'Connection verified' : 'Check failed'
+    } catch {
+      this.checked = 'Check failed'
+    } finally {
+      this.notify()
+    }
+  }
+  async checkSDK() {
+    try {
+      const { RTC } = await sdkModules()
+      this.metrics.sdk = RTC.VERSION
+      const client = RTC.createClient({ mode: 'rtc', codec: 'vp8' })
+      await client.leave()
+      client.removeAllListeners()
+    } catch (e) {
+      this.error = 'SDK check · ' + safeError(e)
+    }
+    this.notify()
+  }
+  private async screen() {
+    if (this.wakeLock || !navigator.wakeLock || document.hidden) return
+    try {
+      const lock = await navigator.wakeLock.request('screen')
+      if (!this.active) {
+        await lock.release()
+        return
+      }
+      this.wakeLock = lock
+      lock.addEventListener('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = undefined
+        this.notify()
+      })
+    } catch {}
+  }
+  async list() {
+    try {
+      this.devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (d) => d.kind === 'audioinput',
+      )
+    } catch {
+      this.devices = []
+    }
+    this.notify()
+  }
+  private async persist() {
+    const s = this.summary
+    if (!s || this.mode !== 'live') return
+    if (this.active) {
+      s.elapsed = this.elapsed
+      s.last = Date.now()
+    }
+    this.lastWrite = Date.now()
+    try {
+      await saveSummary(s)
+      this.summaryError = undefined
+    } catch {
+      this.summaryError ??= performance.now()
+    }
+  }
+  async retrySave() {
+    await this.store.flush()
+    if (this.summaryError !== undefined) await this.persist()
+    this.notify()
+  }
+  private gap(text: string) {
+    if (!this.active) return
+    this.note = text
+    this.log(text)
+    if (this.summary && this.mode === 'live' && !this.openGap) {
+      this.summary.gaps.push(Date.now())
+      this.openGap = true
+      void this.persist()
+    }
+    this.notify()
+  }
+  private inputProblem() {
+    const status = inputStatus(this.input.facts, performance.now())
+    return ['Track ended', 'Input muted', 'No new samples'].includes(status) ||
+      status.startsWith('Audio context ')
+      ? status
+      : ''
+  }
+  private accept(id: string, event: Caption) {
+    const record = this.summary
+    if (!record || this.currentId !== id || (!this.active && !this.stopping)) return
+    const segment = record.segment ?? 0
+    if (segment) event = { ...event, key: id + '|' + event.key }
+    const { row, action } = merge(record.id, this.rows.get(event.key), event)
+    this.metrics[action] = Number(this.metrics[action] ?? 0) + 1
+    if (action === 'stale' || action === 'duplicate') return
+    row.firstAt ??= event.received
+    row.segment = segment
+    this.rows.set(event.key, row)
+    this.changes++
+    this.store.put(row)
+    if (this.active) {
+      const problem = this.inputProblem()
+      if (problem || !navigator.onLine) {
+        this.gap(problem || 'Network offline')
+        return
+      }
+      if (this.openGap) {
+        record.gaps.push(Date.now())
+        this.openGap = false
+        void this.persist()
+      }
+      if (event.side === 'translation') this.phase = 'Translating'
+      this.note = ''
+    }
+    this.notify()
+  }
+  private get currentId() {
+    return this.summary?.runId ?? this.summary?.id ?? ''
+  }
+  private updateRemote(r: Run) {
+    this.agent = r
+    Object.assign(this.metrics, {
+      remote: r.phase,
+      agent: r.agentId ?? '—',
+      response: r.lastHttp ?? '—',
+      serverState: r.lastState ?? 'Unknown',
+      stopProof: r.proof ?? 'Unconfirmed',
+    })
+    if (r.reason)
+      this.metrics.reason = /^[a-zA-Z_0-9]{1,32}$/.test(r.reason) ? r.reason : 'REQUEST_FAILED'
+    if (r.requested && r.confirmed) this.metrics.stopMs = r.confirmed - r.requested
+  }
+  private async openMic(mic: Microphone, device: string) {
+    await mic.open(
+      device,
+      () => {
+        if (mic === this.input && mic.facts.level > 0.003 && !this.metrics.firstSoundAt)
+          this.metrics.firstSoundAt = Date.now()
+      },
+      () => {
+        if (this.active && this.input === mic) {
+          this.gap('Input ended · select a device')
+          void this.list()
+        }
+      },
+    )
+  }
+  async change(device: string) {
+    if (this.switching || this.stopping) return
+    if (!this.active) {
+      this.device = device
+      remember('device', device)
+      this.notify()
+      return
+    }
+    if (this.mode !== 'mic' && this.transport?.metrics.publication !== 'Published') return
+    const rev = this.revision
+    const next = (this.pending = new Microphone())
+    this.switching = true
+    try {
+      await this.openMic(next, device)
+      if (this.revision !== rev) return
+      await this.transport?.replace(next.track!)
+      if (this.revision !== rev) return
+      this.input.close()
+      this.input = next
+      this.device = next.deviceId
+      this.note = ''
+      this.error = ''
+      remember('device', device)
+      this.metrics.switches = Number(this.metrics.switches ?? 0) + 1
+    } catch (e) {
+      if (this.revision === rev) this.error = 'Input switch · ' + safeError(e)
+    } finally {
+      if (next !== this.input) next.close()
+      this.pending = undefined
+      this.switching = false
+      this.notify()
+    }
+  }
+  private async renew() {
+    if (this.renewing || !this.transport || !this.active || this.mode !== 'live' || !this.agent) return
+    const rev = this.revision
+    this.renewing = true
+    try {
+      const t = await control<Ticket>('renew', this.currentId, { epoch: this.summary?.epoch })
+      if (this.revision !== rev) return
+      await this.transport.renew(t)
+      this.renewalAt = Date.now() + 12 * 60000
+    } catch (e) {
+      if (this.revision !== rev) return
+      this.renewalAt = Date.now() + 15000
+      this.gap(e instanceof Problem ? e.message : 'Token renewal failed')
+      if (e instanceof Problem && /Session expired|Access denied|sign-in/.test(e.message))
+        void this.stop(true)
+    } finally {
+      this.renewing = false
+    }
+  }
+  async begin(mode: Mode, resume?: string) {
+    if (this.active || this.busy || this.stopping || this.store.unsaved || this.switching || this.failed)
+      return
+    if ((mode === 'live' && !this.config.enabled) || (mode !== 'mic' && !this.config.configured)) return
+    if (!resume && mode === 'live' && !this.validPair) {
+      this.error = 'This language pair is unavailable.'
+      this.notify()
+      return
+    }
+    const rev = ++this.revision
+    const current = () => rev === this.revision && this.active
+    this.mode = mode
+    this.note = this.error = ''
+    this.active = true
+    this.startTime = performance.now()
+    this.elapsed = 0
+    this.accumulated = 0
+    this.metrics = {}
+    this.agent = undefined
+    this.loudSince = 0
+    this.openGap = false
+    this.heartbeatAt = 0
+    this.failedAt = 0
+    this.renewalAt = Infinity
+    this.setPhase('Requesting microphone')
+    this.watch = window.setInterval(() => void this.tick(), 400)
+    const id = resume ?? randomId()
+    let acquired = false
+    const mic = this.input
+    try {
+      const opening = this.openMic(mic, this.device).catch(async (e) => {
+        if (current() && this.device && ['NotFoundError', 'OverconstrainedError'].includes(e.name)) {
+          this.device = ''
+          remember('device', '')
+          await this.openMic(mic, '')
+        } else throw e
+      })
+      void this.screen()
+      await opening
+      if (!current()) return
+      this.device = mic.deviceId
+      await this.list()
+      if (!current()) return
+      this.metrics.inputMs = Math.round(performance.now() - this.startTime)
+      if (mode === 'mic') {
+        this.setPhase('Testing microphone')
+        return
+      }
+      let usingExisting = false
+      let runId = id
+      if (mode === 'live') {
+        this.setPhase('Checking local storage')
+        const unlock = await ownRecord(id)
+        if (!current()) {
+          unlock?.()
+          return
+        }
+        if (!unlock) throw new Problem('Another tab is using this record')
+        this.unlock = unlock
+        let record: Summary
+        if (resume) {
+          this.setPhase('Checking previous task')
+          const old = await readRun(resume)
+          if (!old.run || old.run.stop === 'pending' || (old.run.ended && !old.run.interrupted))
+            throw new Problem('Previous task not confirmed')
+          record = old.run
+          if (record.createdRemote) {
+            const previous = await control('status', record.runId || id)
+            if (!current()) return
+            if (previous.phase === 'running' && !previous.requested) {
+              usingExisting = true
+              runId = previous.id
+            } else if (terminal(previous)) runId = randomId()
+            else throw new Problem('Previous task not confirmed')
+          } else runId = randomId()
+          if (!current()) return
+          this.rows = new Map(old.rows.map((x) => [x.key, x]))
+          this.source = record.source
+          this.target = record.target ?? 'zh-CN'
+          this.accumulated = record.elapsed ?? 0
+          this.elapsed = this.accumulated
+          if (record.gaps.length % 2 === 0) record.gaps.push(record.last ?? record.started)
+          this.openGap = true
+          if (!usingExisting) {
+            record.segment = (record.segment ?? 0) + 1
+            record.epoch = 1
+            record.createdRemote = false
+          }
+          record.runId = runId
+          record.ended = undefined
+          record.stop = undefined
+          record.interrupted = undefined
+        } else {
+          record = {
+            id,
+            runId,
+            epoch: 1,
+            started: Date.now(),
+            source: this.source,
+            target: this.target,
+            gaps: [],
+          }
+          this.rows.clear()
+        }
+        this.changes++
+        this.store = new Queue()
+        this.summary = record
+        acquired = true
+        sessionStorage.setItem('tyLast', id)
+        await saveSummary(record).catch(() => {
+          throw new Problem('Storage is full or unavailable. Free space before starting.')
+        })
+        if (!current()) return
+        this.tab.postMessage('changed')
+      }
+      this.setPhase('Preparing access')
+      const prep = performance.now()
+      const ticket = await control<Ticket>(
+        usingExisting ? 'resume' : 'prepare',
+        runId,
+        usingExisting
+          ? { epoch: this.summary?.epoch, claim: randomId() }
+          : { source: this.source, target: this.target },
+      )
+      if (!current()) return
+      if (this.summary && mode === 'live') {
+        this.summary.epoch = ticket.epoch
+        if (usingExisting) {
+          this.metrics.remote = 'running'
+          await this.persist()
+        }
+      }
+      if (!current()) return
+      this.metrics.prepareMs = Math.round(performance.now() - prep)
+      this.metrics.channel = ticket.channel
+      this.metrics.uid = ticket.uid
+      const link = (this.transport = new Transport(
+        (e) => {
+          if (mode === 'live') this.accept(runId, e)
+        },
+        (s) => {
+          if (current()) this.setPhase(s)
+        },
+        () => void this.renew(),
+      ))
+      await link.connect(ticket, mic.track!)
+      if (!current()) return
+      if (mode === 'link') {
+        this.setPhase('RTC and RTM check')
+        return
+      }
+      const readyBy = performance.now() + 3000
+      while (
+        current() &&
+        !mic.facts.ended &&
+        performance.now() < readyBy &&
+        (!mic.facts.frames || mic.facts.muted || mic.facts.context !== 'running')
+      ) {
+        await wait(50)
+      }
+      if (!current()) return
+      if (!mic.facts.frames || mic.facts.muted || mic.facts.ended || mic.facts.context !== 'running')
+        throw new Problem('Microphone is not ready')
+      this.setPhase(usingExisting ? 'Recovering' : 'Starting translation')
+      this.metrics.remote = 'Starting'
+      this.summary!.createdRemote = true
+      await this.persist()
+      if (!current()) return
+      const before = performance.now()
+      let result: Run
+      try {
+        result = await control(usingExisting ? 'status' : 'start', runId, { epoch: ticket.epoch })
+      } catch {
+        result = await control('status', runId)
+      }
+      if (!current()) return
+      this.updateRemote(result)
+      this.metrics.startMs = Math.round(performance.now() - before)
+      if (result.phase !== 'running')
+        throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase))
+      this.setPhase(link.lastTranslation ? 'Translating' : 'Listening')
+      this.renewalAt = Date.now() + 12 * 60000
+      this.metrics.readyMs = Math.round(performance.now() - this.startTime)
+    } catch (e) {
+      if (current()) {
+        this.error = this.phase + ' · ' + safeError(e)
+        this.log(this.error)
+        if (!acquired && mode === 'live') this.mode = 'mic'
+        await this.stop(!!resume)
+      }
+    }
+  }
+  private async tick() {
+    const now = performance.now()
+    this.elapsed = this.accumulated + (now - this.startTime) / 1000
+    const f = this.input.facts
+    if (f.frames) {
+      const signal = inputStatus(f, now)
+      if (signal === 'Sound detected') {
+        this.loudSince ||= now
+        this.lastSound = now
+      }
+      if (now - this.lastSound > 1800) this.loudSince = 0
+      if (this.inputProblem()) this.gap(signal)
+    }
+    this.notify()
+    if (
+      this.store.overLimit() ||
+      (this.summaryError !== undefined && now - this.summaryError >= 600000)
+    ) {
+      this.error = 'Stopped to protect unsaved captions'
+      void this.stop()
+      return
+    }
+    const link = this.transport
+    if (!link) return
+    link.sample()
+    if (this.mode !== 'live' || !this.summary) return
+    if (Date.now() - this.lastWrite > 4000) void this.persist()
+    if (Date.now() >= this.renewalAt) void this.renew()
+    const w = warning(now, {
+      loudSince: this.loudSince,
+      received: link.lastMessage,
+      sent: link.lastSent,
+      original: link.lastOriginal,
+      translation: link.lastTranslation,
+    })
+    const problem = this.inputProblem()
+    if (problem) {
+      this.failedAt ||= now
+      this.gap(problem)
+      if (now - this.failedAt > 15000 && this.agent) {
+        void this.stop(true)
+        return
+      }
+    } else {
+      this.failedAt = 0
+      if (!navigator.onLine) this.gap('Network offline')
+      else if (link.metrics.RTC === 'RECONNECTING') this.gap('RTC reconnecting')
+      else if (
+        link.metrics.subscription === 'Active' &&
+        ['DISCONNECTED', 'CONNECTING', 'SUSPENDED'].includes(String(link.metrics.RTM))
+      )
+        this.gap('RTM reconnecting')
+      else if (w && this.agent?.phase === 'running') this.gap(w)
+      else if (f.frames && !f.nonzero && now - this.startTime >= 8000)
+        this.note = 'No input samples. Check the microphone.'
+      else if (f.nonzero && this.note === 'No input samples. Check the microphone.') this.note = ''
+    }
+    if (this.agent?.phase === 'running' && now - this.heartbeatAt >= 10000 && !this.processing) {
+      const rev = this.revision
+      this.processing = true
+      this.heartbeatAt = now
+      try {
+        const r = await control('heartbeat', this.currentId, { epoch: this.summary.epoch })
+        if (rev === this.revision && this.active) {
+          this.updateRemote(r)
+          if (r.phase !== 'running') {
+            this.note = 'Remote task no longer active'
+            void this.stop(true)
+          }
+        }
+      } catch (e) {
+        if (rev === this.revision) {
+          this.gap(e instanceof Problem ? e.message : 'Control connection lost')
+          if (e instanceof Problem && /Another tab|sign-in/.test(e.message)) void this.stop(true)
+        }
+      } finally {
+        this.processing = false
+      }
+    }
+  }
+  private async finish(id: string, epoch = 1) {
+    const until = performance.now() + 30000
+    try {
+      let r = await control('stop', id, { epoch })
+      this.updateRemote(r)
+      while (!terminal(r) && performance.now() < until) {
+        await wait(1200)
+        r = await control('status', id)
+        this.updateRemote(r)
+      }
+      return terminal(r) ? r.phase : 'pending'
+    } catch {
+      return 'pending'
+    }
+  }
+  async retryStop() {
+    if (!this.summary || this.active || this.stopping) return
+    this.mode = 'live'
+    const unlock = await ownRecord(this.summary.id)
+    if (!unlock) {
+      this.error = 'Another tab is using this record'
+      this.notify()
+      return
+    }
+    try {
+      this.stopping = true
+      this.notify()
+      this.summary.stop = await this.finish(this.currentId, this.summary.epoch)
+      this.note = this.pendingStop ? 'Stop unconfirmed · charges may continue' : 'Stop confirmed'
+      if (!this.pendingStop) {
+        this.summary.ended ??= Date.now()
+        this.summary.interrupted = false
+      }
+      await this.persist()
+    } finally {
+      this.stopping = false
+      unlock()
+      await this.refresh()
+    }
+  }
+  async stop(interrupt = false) {
+    if (!this.active || this.stopping) return
+    this.revision++
+    this.stopping = true
+    this.active = false
+    clearInterval(this.watch)
+    this.elapsed = this.accumulated + (performance.now() - this.startTime) / 1000
+    const f = this.input.facts
+    this.metrics.samplesObserved = f.nonzero
+    this.metrics.windows = f.frames
+    this.metrics.peak = f.peak.toFixed(4)
+    this.metrics.sampleRate = f.rate
+    this.input.close()
+    this.pending?.close()
+    void this.wakeLock?.release().catch(() => {})
+    this.wakeLock = undefined
+    this.note = ''
+    this.setPhase('Microphone off · closing')
+    const link = this.transport,
+      summary = this.mode === 'live' && this.unlock ? this.summary : undefined
+    const shouldStop = summary && this.metrics.remote !== undefined
+    const remote = shouldStop
+      ? this.finish(this.currentId, summary.epoch)
+      : Promise.resolve('Not started')
+    if (summary) {
+      summary.ended = Date.now()
+      summary.elapsed = this.elapsed
+      summary.interrupted = interrupt
+      summary.stop = shouldStop ? 'pending' : 'Not started'
+      if (interrupt && !this.openGap) summary.gaps.push(Date.now())
+      void this.persist()
+    }
+    if (link) {
+      void link.unpublish().catch(() => {})
+      if (shouldStop) await wait(1800)
+      await within(link.close(), 4500, 'Closing SDKs').catch((e) => {
+        this.error = safeError(e)
+      })
+      Object.assign(this.metrics, link.metrics)
+      this.transport = undefined
+    }
+    const outcome = await remote
+    if (summary) {
+      summary.stop = outcome
+      await this.persist()
+      await this.store.flush()
+    }
+    if (!summary && this.mode === 'mic') this.elapsed = this.summary?.elapsed ?? 0
+    if (outcome === 'pending') this.note = 'Stop unconfirmed · charges may continue'
+    this.release()
+    this.stopping = false
+    this.setPhase(
+      outcome === 'pending' ? 'Check remote status' : this.interrupted ? 'Interrupted' : 'Microphone off',
+    )
+    this.tab.postMessage('changed')
+    await this.refresh()
+  }
+}

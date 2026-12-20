@@ -1,0 +1,30 @@
+# TingYi
+
+TingYi translates nearby speech into live captions in a desktop or mobile browser. It is intended for a single owner. Open the tool, choose the source and target languages, then select **Start Translation**. The default direction is English (US) to Simplified Chinese. The interface starts in English and can switch to Simplified Chinese independently of the caption languages.
+
+## Try it locally
+
+Use Node 24, npm and a current installation of Google Chrome.
+
+1. Run `npm ci --ignore-scripts`.
+2. Run `npm run build` and `npm start`.
+3. Open [the local page](http://127.0.0.1:4173). **Test microphone** stays local. Translation is unavailable until a protected service is configured.
+
+**Original** and **Translation** can be shown together or independently. Both sides are saved even when hidden. Scroll back to read earlier lines and select **Back to latest** to follow the speaker again. **Stop Translation** releases the microphone immediately and checks remote termination separately.
+
+## Data and limitations
+
+Audio goes directly to Agora during a translation. The application does not save a recording. Bilingual text stays in IndexedDB on this browser and origin. Clearing site data, storage eviction, private browsing or switching browsers can make history unavailable. The service retains limited management data for individual task recovery. A closed or frozen page cannot recover speech it did not capture.
+
+Keep the page visible on mobile. The operating system can suspend input or release the screen wake lock. After an interruption, use **Resume translation** to continue the same record. Do not assume a remote task has stopped while the application still shows a warning.
+
+## Development
+
+- `npm run check` runs type checks, unit tests, local Worker tests and the production web build.
+- `npm run test:ui` checks the built site with isolated browser fixtures. It neither records audio nor contacts the translation service.
+- `npm run bundle` checks Worker packaging without publishing.
+- `npm run test:browser` runs a local synthetic input check against the running loopback server.
+
+The development server is only for loopback use. Never expose it through a tunnel. Production requires Access, private service configuration and the Worker deployment described in [Operations](docs/operations.md).
+
+See [Architecture and behavior](docs/architecture.md) and [Validation](docs/validation.md).

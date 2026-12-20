@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { resolve } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+
+const screenshots = process.env.TINGYI_SCREENSHOTS
+if (screenshots) await mkdir(screenshots, { recursive: true, mode: 0o700 })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+})
+const ctx = await browser.newContext({
+  permissions: ['microphone'],
+  locale: 'zh-CN',
+  viewport: { width: 1320, height: 834 },
+})
+const url = 'http://127.0.0.1:' + (process.env.TEST_PORT || '4173')
+const errors = []
+const runs = new Map()
+const calls = []
+const events = []
+const rtc = `
+const api={
+  VERSION:'test',setLogLevel(){},disableLogUpload(){},checkSystemRequirements:()=>true,
+  createClient:()=>({
+    connectionState:'DISCONNECTED',on(){},removeAllListeners(){},
+    async join(){this.connectionState='CONNECTED'},async publish(){},async unpublish(){},async renewToken(){},
+    async leave(){this.connectionState='DISCONNECTED'},getLocalAudioStats(){return {sendBytes:Date.now(),sendBitrate:16000,sendPackets:31}}
+  }),
+  createCustomAudioTrack:({mediaStreamTrack})=>({close:()=>mediaStreamTrack.stop()})
+}`
+const rtm = `
+const api={RTM:class {
+  listeners={}
+  addEventListener(k,f){this.listeners[k]=f}
+  removeEventListener(k){delete this.listeners[k]}
+  async login(){}
+  async renewToken(){}
+  async subscribe(channel){
+    window.deliver=(n=4)=>{
+      const say=(id,original,text,final=true)=>this.listeners.message?.({
+        publisher:'1234',channelName:channel,message:JSON.stringify({
+          object:original?'user.transcription':'user.translation',user_id:'12',stream_id:1,
+          turn_id:id,text,final,language:original?'en-US':'zh-CN'
+        })})
+      const data=[
+        ['We had a simple question. How far can a bee fly on a single trip?','我们想弄清楚一个简单的问题。蜜蜂一次能飞多远？'],
+        ['We put a tiny tag on each bee and followed it from the hive to the orchard.','我们给每只蜜蜂贴上标签，跟着它从蜂巢一路飞到果园。'],
+        ['Some bees flew over two kilometers just to reach a patch of wildflowers.','有些蜜蜂为了找到一片野花，飞了两公里多。'],
+        ['What surprised us most was the way they found their way home.','最让我们惊讶的是，它们竟然能找到回家的路。']]
+      for(let i=n-1;i>=0;i--){
+        const [a,b]=data[i%4]
+        say(i,false,b);say(i,true,a.slice(0,4),false);say(i,true,a);say(i,false,b)
+      }
+    }
+    this.listeners.linkState?.({currentState:'CONNECTED'})
+  }
+  async logout(){window.deliver=undefined}
+}}`
+
+await ctx.route('**/*', async (route) => {
+  const r = route.request()
+  if (!r.url().startsWith(url + '/')) {
+    events.push('outside')
+    return route.abort()
+  }
+  const path = new URL(r.url()).pathname
+  if (path.startsWith('/api/')) {
+    const { id, source, target, epoch } = r.postDataJSON()
+    const op = path.slice(5)
+    calls.push(op)
+    const run = runs.get(id)
+    const ok = (data) => route.fulfill({ json: data })
+    if (op === 'config')
+      return ok({
+        configured: true,
+        provider: true,
+        enabled: true,
+        pairs: [
+          ['en-US', 'zh-CN'],
+          ['auto', 'zh-CN'],
+          ['en-US', 'ja-JP'],
+        ],
+      })
+    if (op === 'probe') return ok({ http: 200, reason: 'LIST_AVAILABLE' })
+    if (op === 'prepare' || op === 'resume' || op === 'renew') {
+      if (op === 'prepare') runs.set(id, { id, source, target, phase: 'prepared', epoch: 1 })
+      else if (op === 'resume') {
+        assert.equal(epoch, run.epoch)
+        run.epoch++
+      }
+      return ok({
+        epoch: runs.get(id).epoch,
+        uid: 12,
+        channel: 'local-test',
+        agent: 1234,
+        rtc: 'unit',
+        rtm: 'unit',
+        appId: 'unit',
+      })
+    }
+    if (op === 'start') {
+      run.phase = 'running'
+      run.agentId = 'test-id'
+    }
+    if (op === 'stop') {
+      run.phase = 'stopped'
+      run.proof = 'Status query: STOPPED'
+      run.confirmed = Date.now()
+    }
+    return run ? ok(run) : route.fulfill({ status: 404, json: {} })
+  }
+  if (/\/assets\/agora-rtm-/.test(path))
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: rtm + ';export default api;export const a={default:api}',
+    })
+  if (/\/assets\/AgoraRTC_N-production-/.test(path))
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: rtc + ';export default api;export const A={default:api}',
+    })
+  return route.continue()
+})
+await ctx.addInitScript(() => {
+  const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+  window.mics = []
+  navigator.mediaDevices.getUserMedia = async (opts) => {
+    if (window.denied) throw new DOMException('', 'NotAllowedError')
+    const stream = await original(opts)
+    window.mics.push(...stream.getTracks())
+    return stream
+  }
+})
+const p = await ctx.newPage()
+p.setDefaultTimeout(7500)
+p.on('pageerror', (e) => errors.push(e.message))
+const button = (name) => p.getByRole('button', { name, exact: true }).first()
+const capture = async (name) => {
+  if (screenshots) await p.screenshot({ path: resolve(screenshots, name + '.png') })
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+const main = p.locator('.workspace')
+const expectCount = async (n) =>
+  p.waitForFunction((n) => document.querySelectorAll('.reader article').length === n, n)
+const size = async (width, height) => {
+  await p.setViewportSize({ width, height })
+  await pause(160)
+  const shapes = await p.evaluate(() => {
+    const out = []
+    for (const el of document.querySelectorAll(
+      'header,footer,.actions>button,.lang,.display,.direction,.toolbar,.status',
+    )) {
+      const r = el.getBoundingClientRect()
+      if (!r.width) continue
+      if (
+        r.right > window.innerWidth + 1 ||
+        r.left < -1 ||
+        r.bottom > window.innerHeight + 1 ||
+        el.scrollWidth > el.clientWidth + 2
+      )
+        out.push(el.className || el.tagName)
+    }
+    return out
+  })
+  assert.deepEqual(shapes, [], String(width) + 'x' + height + ' overflow ' + shapes)
+}
+try {
+  await p.goto(url, { waitUntil: 'networkidle' })
+  assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
+  assert.equal(await p.evaluate(() => window.mics.length), 0)
+  await capture('desktop')
+  for (const [w, h] of [
+    [390, 844],
+    [320, 568],
+    [844, 390],
+    [667, 375],
+    [768, 1024],
+    [1024, 768],
+    [1100, 760],
+  ]) {
+    await size(w, h)
+    if (w === 390) await capture('mobile')
+  }
+  await size(1320, 834)
+  await button('Test microphone').click()
+  await p.getByText('Local microphone test', { exact: true }).waitFor()
+  await button('End test').click()
+  await p.waitForFunction(() => window.mics.every((t) => t.readyState === 'ended'))
+  assert.deepEqual([...new Set(calls)], ['config'])
+  await p.getByLabel('Target language').selectOption('ja-JP')
+  await p.reload({ waitUntil: 'networkidle' })
+  assert.equal(await p.getByLabel('Target language').inputValue(), 'ja-JP')
+  await p.getByLabel('Target language').selectOption('zh-CN')
+  await button('Start Translation').click()
+  await p.waitForFunction(() => window.deliver !== undefined)
+  await p.evaluate(() => window.deliver())
+  await expectCount(4)
+  assert.equal(await p.locator('[data-side=original]').count(), 0)
+  await p.getByLabel('Original', { exact: true }).check()
+  await capture('desktop-live')
+  assert.equal(await p.locator('[data-side=original]').count(), 4)
+  await p.getByLabel('Interface language').first().selectOption('zh-CN')
+  await button('结束同传').waitFor()
+  assert.equal(calls.filter((x) => x === 'start').length, 1)
+  await button('诊断').click()
+  const reportDownload = p.waitForEvent('download')
+  await button('下载诊断报告').click()
+  const download = await reportDownload
+  const stream = await download.createReadStream()
+  let exported = ''
+  for await (const chunk of stream) exported += chunk.toString()
+  assert.ok(JSON.parse(exported).stats.messages > 0)
+  assert.doesNotMatch(exported, /蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i)
+  await download.delete()
+  await p.keyboard.press('Escape')
+  await p.getByLabel('原文', { exact: true }).uncheck()
+  await p.getByLabel('译文', { exact: true }).uncheck()
+  await button('显示译文').waitFor()
+  await p.evaluate(() => window.deliver(9))
+  await button('显示译文').click()
+  await expectCount(9)
+  await p.getByLabel('字幕字号').selectOption('2')
+  await p.locator('.reader').evaluate((e) => {
+    e.dispatchEvent(new WheelEvent('wheel', { deltaY: -500, bubbles: true }))
+    e.scrollTop = 0
+  })
+  await button('回到最新').click()
+  for (const [w, h] of [
+    [390, 844],
+    [320, 568],
+    [844, 390],
+    [667, 375],
+    [768, 1024],
+    [1024, 768],
+    [1100, 760],
+  ]) {
+    await size(w, h)
+    assert.equal(await button('回到最新').count(), 0)
+    if (w === 390) await capture('mobile-live')
+    if (w === 844) await capture('landscape')
+  }
+  await size(1320, 834)
+  await p.reload({ waitUntil: 'networkidle' })
+  await p.waitForFunction(() => document.querySelector('.status')?.textContent === '正在收音')
+  assert.ok(calls.includes('resume'))
+  assert.equal(calls.filter((x) => x === 'start').length, 1)
+  await expectCount(9)
+  await button('结束同传').click()
+  await button('开始同传').waitFor()
+  await p.waitForFunction(() => window.mics.every((t) => t.readyState === 'ended'))
+  await p.locator('.record').first().click()
+  await button('删除记录').click()
+  await button('删除').click()
+  await p.waitForFunction(() => !document.querySelector('.record'))
+  await button('设置').click()
+  await button('检查连接').click()
+  await p.getByText('连接已验证', { exact: true }).waitFor()
+  await p.locator('.panel').getByText('诊断', { exact: true }).click()
+  await capture('diagnostics')
+  await button('关闭').click()
+  await p.evaluate(() => (window.denied = true))
+  await button('测试麦克风').click()
+  await p.getByRole('alert').waitFor()
+  assert.match(await p.getByRole('alert').innerText(), /权限/)
+  assert.equal(events.length, 0)
+  assert.deepEqual(errors, [])
+  console.log(
+    'PASS · fake audio only, two locales, session takeover, layout, captions, history, permission and health checks',
+    calls,
+  )
+} catch (e) {
+  console.error(e.message, errors, calls, await main.innerText().then((s) => s.slice(0, 420)))
+  await capture('failure')
+  process.exitCode = 1
+} finally {
+  await browser.close()
+}
