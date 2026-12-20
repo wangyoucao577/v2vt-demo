@@ -1,0 +1,46 @@
+{
+  "name": "tingyi",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "start": "node tools/serve.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check": "npm run typecheck && npm test && npm run test:worker && npm run build",
+    "typecheck": "tsc --noEmit",
+    "test:worker": "node --test tests/worker.mjs",
+    "test:ui": "node tools/check-ui.mjs",
+    "bundle": "wrangler deploy --dry-run --outdir .wrangler/check && node --test tests/edge.mjs",
+    "format": "prettier --write src worker tools tests vite.config.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "agora-rtc-sdk-ng": "4.24.10",
+    "agora-rtm-sdk": "2.3.0",
+    "agora-token": "2.0.7",
+    "i18next": "27.2.15",
+    "idb": "^8.0.3",
+    "jose": "6.3.1",
+    "lucide-react": "1.94.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-i18next": "18.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20260730.1",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.27.0",
+    "miniflare": "^4.20260401.0",
+    "playwright-core": "^1.58.2",
+    "prettier": "3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "wrangler": "4.116.0"
+  }
+}

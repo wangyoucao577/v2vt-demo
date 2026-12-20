@@ -1,0 +1,56 @@
+import type { Run } from '../worker/lifecycle.ts'
+export type Ticket = {
+  appId: string
+  channel: string
+  uid: number
+  agent: number
+  rtc: string
+  rtm: string
+  epoch: number
+}
+export class Problem extends Error {}
+export async function control<T = Run>(
+  op: string,
+  id: string,
+  options: { source?: string; target?: string; epoch?: number; claim?: string } = {},
+): Promise<T> {
+  const cancel = new AbortController()
+  const deadline = setTimeout(() => cancel.abort(), 18000)
+  try {
+    const response = await fetch('/api/' + op, {
+      method: 'POST',
+      cache: 'no-store',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json', 'X-TingYi': '1' },
+      body: JSON.stringify({ id, ...options }),
+      signal: cancel.signal,
+    })
+    if (response.status === 401 || response.type === 'opaqueredirect')
+      throw new Problem('Waiting for sign-in. Reload to continue.')
+    if (response.status === 403) throw new Problem('Access denied')
+    if (response.status === 409) throw new Problem('Another tab is using this record')
+    if (response.status === 422) throw new Problem('This language pair is unavailable.')
+    if (!response.ok) throw new Problem('Control ' + op + ' · HTTP ' + response.status)
+    return (await response.json()) as T
+  } finally {
+    clearTimeout(deadline)
+  }
+}
+export function safeError(e: unknown) {
+  if (e instanceof Problem) return e.message
+  if (e instanceof DOMException)
+    return (
+      (
+        {
+          NotAllowedError: 'Microphone permission denied. Check site access.',
+          NotFoundError: 'No matching microphone found.',
+          NotReadableError: 'Device unavailable or busy.',
+          OverconstrainedError: 'Selected microphone is unavailable.',
+          TimeoutError: 'Timed out',
+          AbortError: 'Cancelled',
+        } as Record<string, string>
+      )[e.name] ?? 'Browser media error'
+    )
+  const code = (e as { code?: unknown })?.code
+  return /^[-A-Z0-9_]{1,30}$/.test(String(code)) ? 'SDK ' + code : 'Operation failed'
+}
