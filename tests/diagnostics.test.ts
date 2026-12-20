@@ -1,0 +1,48 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { report } from '../src/diagnostics.ts'
+import type { Session } from '../src/session.ts'
+
+test('diagnostic export drops opaque text even inside known fields', () => {
+  Object.assign(globalThis, { __VERSION__: 'test' })
+  const input = {
+    phase: 'private-phase',
+    stats: {
+      uid: 87654321,
+      channel: 'private-channel',
+      agent: 'private-agent',
+      reason: 'private-reason',
+      remote: 'private-state',
+      filter: 'private-filter',
+      sdk: 'private-build',
+      rms: '0.14500',
+      peak: '0.2600',
+      original: 7,
+      messages: 14,
+      publication: 'Published',
+      translation: 'private-caption',
+      bps: Infinity,
+      RTC: 'CONNECTED',
+    },
+    events: ['Listening', 'private-device', 'Control start · private-error'].map((text, time) => ({
+      text,
+      time,
+    })),
+  } as unknown as Session
+  const raw = report(input)
+  assert.ok(!raw.includes('private-') && !raw.includes('87654321'))
+  const data = JSON.parse(raw)
+  assert.equal(data.phase, 'Unknown')
+  assert.deepEqual(
+    data.events.map((event: { state: string }) => event.state),
+    ['Listening'],
+  )
+  assert.deepEqual(data.stats, {
+    rms: '0.14500',
+    peak: '0.2600',
+    original: 7,
+    messages: 14,
+    publication: 'Published',
+    RTC: 'CONNECTED',
+  })
+})

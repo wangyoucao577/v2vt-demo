@@ -427,8 +427,13 @@
     "gate": "脱敏诊断信息导出。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L2",
+        "ref": "f30-export-01"
+      }
+    ]
   },
   {
     "id": "F31",

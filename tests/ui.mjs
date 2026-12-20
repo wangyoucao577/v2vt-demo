@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
-import { checkBilingual, checkDisplay, checkSizes } from './captions.mjs'
+import { checkBilingual, checkDisplay, checkSizes, observe } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
@@ -231,6 +231,19 @@ try {
   assert.equal(calls.filter((x) => x === 'start').length, 1)
   await button('诊断').click()
   await checkDiagnosticLanguage(p, screenshots, 'zh-CN')
+  // Intercept the write in this isolated page. Do not touch the system clipboard.
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.copiedReport = value
+        },
+      },
+    })
+  })
+  await button('复制诊断报告').click()
+  await p.getByText('已复制', { exact: true }).waitFor()
+  const copied = await p.evaluate(() => window.copiedReport)
   const reportDownload = p.waitForEvent('download')
   await button('下载诊断报告').click()
   const download = await reportDownload
@@ -243,7 +256,20 @@ try {
   assert.equal(stats.subscription, 'Active')
   assert.equal(stats.remote, 'running')
   assert.equal(stats.stopProof, 'Unconfirmed')
-  assert.doesNotMatch(exported, /蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i)
+  const fields = []
+  for (const raw of [copied, exported]) {
+    assert.ok(!/蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i.test(raw))
+    const data = JSON.parse(raw)
+    for (const key of ['uid', 'agent', 'channel', 'reason']) assert.ok(!Object.hasOwn(data.stats, key))
+    assert.ok(data.stats.messages > 0 && data.events.length > 0)
+    fields.push({
+      keys: Object.keys(data).sort(),
+      messages: data.stats.messages,
+      publication: data.stats.publication,
+    })
+  }
+  assert.deepEqual(fields[0], fields[1])
+  await observe(p, screenshots, 'F30-export', { copy: fields[0], download: fields[1] })
   await download.delete()
   await p.keyboard.press('Escape')
   await p.getByLabel('原文', { exact: true }).uncheck()
