@@ -40,6 +40,7 @@ export class Session {
   switching = false
   stopping = false
   busy = false
+  configPending = true
   mode: Mode = 'mic'
   startTime = 0
   elapsed = 0
@@ -219,12 +220,16 @@ export class Session {
     this.setPhase('Ready')
   }
   async init() {
-    this.busy = true
+    this.configPending = true
     try {
+      const last = sessionStorage.getItem('tyLast')
+      // Local testing needs no service configuration. Only wait for a possible session restore.
+      this.busy = !!last
+      this.notify()
       this.config = await control<Config>('config', '')
+      this.configPending = false
       if (!this.validPair) [this.source, this.target] = this.config.pairs[0]
       await Promise.all([this.list(), this.refresh()])
-      const last = sessionStorage.getItem('tyLast')
       const run = this.history.find((r) => r.id === last)
       if (!run) return
       if (run.ended && !run.interrupted && !run.stop?.includes('pending')) {
@@ -253,6 +258,7 @@ export class Session {
     } catch (e) {
       this.error = safeError(e)
     } finally {
+      this.configPending = false
       this.busy = false
       this.notify()
     }
@@ -490,6 +496,7 @@ export class Session {
     }
   }
   async begin(mode: Mode, resume?: string) {
+    if (this.configPending && mode !== 'mic') return
     if (this.active || this.busy || this.stopping || this.store.unsaved || this.switching || this.failed)
       return
     if ((mode === 'live' && !this.config.enabled) || (mode !== 'mic' && !this.config.configured)) return
