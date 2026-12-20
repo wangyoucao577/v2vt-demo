@@ -23,8 +23,13 @@
     "gate": "无非预期中断，最后 10 分钟 P95 比前 10 分钟增加不超过 1 秒，页面内存增长不超过 200 MB",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "e3-hour-01"
+      }
+    ]
   },
   {
     "id": "E4",
