@@ -425,11 +425,42 @@ try {
       trial.audioStarted = Number(await stat('firstSoundAt').textContent())
       if (trial.audioStarted < trial.initial.time - 250) throw new Error('Audio started before ready')
     }
+    const fault = opt.mode === 'live' && (opt.offline || opt.switch)
+    let beforeFault
+    if (fault) {
+      await page.waitForFunction(
+        () => document.querySelector('article [data-side=translation][data-final=true]') !== null,
+        null,
+        { timeout: 24000 },
+      )
+    }
     const runStart = performance.now()
     for (let j = 0; j < duration; j++) {
       if (!(await end().count())) break
       if (continuity && j === Math.floor(duration / 3)) await continuity.change('en-US', 'zh-CN')
       if (continuity && j === Math.floor((2 * duration) / 3)) await continuity.change('zh-CN', 'en-US')
+      if (fault && ((opt.offline && j === 4) || (opt.switch && j === 7))) {
+        beforeFault = await page.evaluateHandle(() => {
+          const task = sessionStorage.getItem('tyLast')
+          const collect = () => {
+            const rows = new Map()
+            for (const p of document.querySelectorAll('article p[data-final=true]')) {
+              const { segment, row } = p.closest('article').dataset
+              rows.set([segment, row, p.dataset.side].join('/'), p.textContent)
+            }
+            return rows
+          }
+          const prior = collect()
+          return () => {
+            const current = collect()
+            return {
+              count: prior.size,
+              retained: [...prior].every(([key, text]) => current.get(key) === text),
+              sameTask: !!task && sessionStorage.getItem('tyLast') === task,
+            }
+          }
+        })
+      }
       if (opt.offline && j === 4) {
         trial.lost = Date.now()
         await ctx.setOffline(true)
@@ -445,20 +476,21 @@ try {
           window.__testInput.dispatchEvent(new Event('ended'))
         })
         await pause(550)
-        trial.inputAlarm = (await shot()).alert
+        const alarm = await shot()
+        trial.inputAlarm = alarm.alert
+        trial.inputAlarmMs = alarm.time - trial.changed
         const old = await page.locator('footer select').first().inputValue()
         const alternate = await options.evaluateAll(
           (list, old) => list.find((el) => el.value && el.value !== old)?.value,
           old,
         )
-        if (alternate) await page.locator('footer select').first().selectOption(alternate)
-        else await page.locator('footer select').first().selectOption({ index: 0 })
-        await pause(800)
+        await page.locator('footer select').first().selectOption(alternate || { index: 0 })
+        await page.waitForFunction(() => Number(document.querySelector('[data-stat=switches]')?.textContent) > 0)
+        trial.inputRestored = Date.now()
         trial.changedDevice = await page.evaluate(
           (old) => window.__testInput.getSettings().deviceId !== old,
           old,
         )
-        trial.inputRestored = Date.now()
       }
       await pause(Math.max(0, runStart + (j + 1) * 1000 - performance.now()))
       trial.samples.push(await shot())
@@ -485,6 +517,7 @@ try {
     done = true
     await frames
     if (continuity) await continuity.finish()
+    if (beforeFault) trial.continuity = await beforeFault.evaluate((verify) => verify())
     child?.kill()
     child = undefined
     await ctx.setOffline(false)
@@ -593,10 +626,21 @@ try {
         assert.ok(reference.every((_, i) => trial.saved.some((x) => x.index === i)))
         if (trial.reloaded) assert.deepEqual(trial.saved, trial.reloaded)
       }
+      if (opt.offline || opt.switch) {
+        const kept = trial.continuity
+        assert.ok(kept.count > 0 && kept.sameTask && kept.retained)
+        if (trial === result.runs.at(-1)) assert.deepEqual(trial.reloaded, trial.saved)
+        const restored = opt.offline ? trial.restored : trial.inputRestored
+        // A pending translation from the old track can arrive during the new input's silent lead.
+        const input = trial.samples.find((s) => s.time >= restored && Number(s.metrics.nonzero) > 0)
+        assert.ok(input)
+        const next = trial.saved.find((r) => r.paired && r.sourceAt >= input.time && r.targetAt >= input.time)
+        assert.ok(next && next.targetAt - restored <= 15000)
+      }
       if (opt.offline) {
         const last = trial.samples.filter((x) => x.time < trial.restored).at(-1)
         assert.ok(
-          trial.samples.some((x) => x.time >= trial.lost && x.time - trial.lost < 5000 && x.alert),
+          trial.samples.some((x) => x.time >= trial.lost && x.time - trial.lost <= 5000 && /offline|connection lost/i.test(x.alert)),
         )
         assert.ok(
           trial.samples.some(
@@ -608,6 +652,7 @@ try {
         )
       }
       if (opt.switch) {
+        assert.ok(trial.inputAlarmMs <= 5000 && /input|device|track/i.test(trial.inputAlarm))
         assert.ok(Number(trial.after.metrics.switches) > 0 && trial.inputAlarm && trial.changedDevice)
         const before = trial.samples.filter((s) => s.time < trial.changed).at(-1)
         assert.ok(
