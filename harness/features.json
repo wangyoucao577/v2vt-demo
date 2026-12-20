@@ -42,8 +42,13 @@
     "gate": "10 次全部产生双语字幕，每次结束后 30 秒内确认 Agent 已停止",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "e4-ten-cycles-01"
+      }
+    ]
   },
   {
     "id": "E5",
