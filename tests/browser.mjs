@@ -5,6 +5,7 @@ import { writeFile, readFile } from 'node:fs/promises'
 import { spawn, execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { watchTranslation } from './interface-continuity.mjs'
+import { createHash } from 'node:crypto'
 const { values: opt } = parseArgs({
   options: {
     url: { type: 'string', default: 'http://127.0.0.1:4173' },
@@ -27,6 +28,7 @@ const { values: opt } = parseArgs({
     transcript: { type: 'string' },
     switch: { type: 'boolean' },
     'switch-ui': { type: 'boolean' },
+    cycles: { type: 'boolean' },
   },
 })
 if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(opt.url)) throw Error('Only loopback tests allowed')
@@ -36,6 +38,59 @@ if (opt.physical && opt.audio) throw Error('Choose one source')
 if (opt.report && resolve(opt.report).startsWith(resolve('.') + '/'))
   throw Error('Reports must stay outside repository')
 const duration = Number(opt.duration)
+if (
+  opt.cycles &&
+  (process.env.CI ||
+    process.env.TINGYI_REAL_TEST !== 'yes' ||
+    !process.env.TINGYI_PRIVATE_DIR ||
+    opt.mode !== 'live' ||
+    !opt.state ||
+    !opt.report ||
+    !opt.audio ||
+    opt.physical ||
+    opt.auto ||
+    opt.switch ||
+    opt.offline ||
+    opt.repeat !== '10' ||
+    duration !== 60)
+)
+  throw Error('Cycles require ten authorized one-minute file runs with a private supervisor')
+const cycleAgents = new Set()
+let pendingUsageMs = 0
+async function confirmCycle(trial) {
+  const id = await page.evaluate(() => sessionStorage.getItem('tyLast'))
+  assert.ok(/^[a-f0-9]{32}$/.test(id))
+  const run = JSON.parse(await readFile(resolve(opt.state, id + '.json'), 'utf8'))
+  assert.ok(run.id === id && run.agentId && run.phase === 'stopped' && run.proof === 'Status query: STOPPED')
+  assert.ok(run.confirmed && run.requested && run.submitted)
+  const key = 'agent-' + createHash('sha256').update(run.agentId).digest('hex').slice(0, 24)
+  assert.ok(!cycleAgents.has(key))
+  cycleAgents.add(key)
+  const exact = run.started && run.stopped > run.started
+  if (exact) {
+    execFileSync('scripts/usage.sh', [
+      '--record',
+      key,
+      new Date(run.started).toISOString(),
+      new Date(run.stopped).toISOString(),
+    ])
+  } else {
+    // A terminal observation can precede final billing timestamps. Carry the entire
+    // submit-to-confirm interval in projections until a read-only supervisor audit.
+    pendingUsageMs += run.confirmed - run.submitted
+    console.warn('Confirmed stop. Reconcile pending billing timestamps after this series.')
+  }
+  trial.cycle = {
+    index: cycleAgents.size,
+    billedMs: exact ? run.stopped - run.started : null,
+    pendingUsageMs,
+    stopMs: run.confirmed - run.requested,
+    proof: run.proof,
+  }
+  assert.ok(trial.cycle.stopMs >= 0 && trial.cycle.stopMs <= 30000)
+  assert.ok(trial.allTracksEnded && trial.samples.length === 60)
+  assert.ok(trial.saved.length && trial.saved.some((row) => row.paired && row.display))
+}
 const switchUI = opt['switch-ui']
 if (
   switchUI &&
@@ -127,15 +182,15 @@ if (opt.switch) {
     }
   })
 }
-if (opt.physical) {
+if (opt.physical || opt.cycles) {
   // Observe the real tracks returned by Chrome; keep only boolean metadata in the report.
   await page.addInitScript(() => {
     const media = navigator.mediaDevices
     const capture = media.getUserMedia.bind(media)
-    window.physicalTracks = []
+    window.observedTracks = []
     media.getUserMedia = async (constraints) => {
       const stream = await capture(constraints)
-      window.physicalTracks.push(...stream.getAudioTracks())
+      window.observedTracks.push(...stream.getAudioTracks())
       return stream
     }
   })
@@ -299,6 +354,11 @@ try {
     }
     if (opt.physical)
       console.log('Physical input candidates:', (await page.locator('footer select option').count()) - 1)
+    if (opt.cycles) {
+      const projected = (1.5 + pendingUsageMs / 60000).toFixed(4)
+      execFileSync('scripts/usage.sh', ['--projected', projected], { stdio: 'inherit' })
+      execFileSync('scripts/agent-reaper', [], { stdio: 'inherit' })
+    }
     await start.click()
     await page.waitForFunction(
       () =>
@@ -316,7 +376,7 @@ try {
     trial.inputs = (await options.count()) - 1
     if (opt.physical) {
       trial.trackInfo = await page.evaluate(() =>
-        window.physicalTracks.map((t) => ({
+        window.observedTracks.map((t) => ({
           mac: /MacBook/i.test(t.label),
           live: t.readyState === 'live',
           muted: t.muted,
@@ -325,7 +385,7 @@ try {
         })),
       )
       trial.builtIn = await page.evaluate(() =>
-        window.physicalTracks.some(
+        window.observedTracks.some(
           (t) =>
             /MacBook/i.test(t.label) &&
             t.readyState === 'live' &&
@@ -438,14 +498,15 @@ try {
     await end().waitFor({ state: 'detached', timeout: 44000 })
     trial.after = await shot()
     if (continuity) await continuity.checkStopped()
-    if (opt.physical)
+    if (opt.physical || opt.cycles)
       trial.allTracksEnded = await page.evaluate(
         () =>
-          window.physicalTracks.length > 0 &&
-          window.physicalTracks.every((t) => t.readyState === 'ended'),
+          window.observedTracks.length > 0 &&
+          window.observedTracks.every((t) => t.readyState === 'ended'),
       )
     if (opt.mode === 'live') {
       trial.saved = await inspect()
+      if (opt.cycles) await confirmCycle(trial)
       if (i === Number(opt.repeat) - 1) {
         await page.reload({ waitUntil: 'networkidle' })
         await page.getByLabel('Original', { exact: true }).check()
@@ -481,7 +542,12 @@ try {
       proof: trial.after.metrics.stopProof,
     }
     console.log(JSON.stringify(compact))
-    if (!last || trial.after.alert || trial.initial.alert || trial.after.phase !== 'Microphone off') break
+    if (opt.cycles) await writeFile(opt.report, JSON.stringify(result, null, 2), { mode: 0o600 })
+    const leadSilence =
+      opt.cycles &&
+      trial.initial.alert?.startsWith('No input samples.') &&
+      trial.samples.some((sample) => !sample.alert && Number(sample.metrics.nonzero) > 0)
+    if (!last || trial.after.alert || (trial.initial.alert && !leadSilence) || trial.after.phase !== 'Microphone off') break
   }
   result.externalDuringMic = opt.mode === 'mic' && unexpected
   result.disabled = disabled
@@ -564,7 +630,7 @@ try {
           phase: document.querySelector('.status')?.textContent,
           visibility: document.visibilityState,
           busy: document.querySelector('footer .primary')?.disabled,
-          tracks: window.physicalTracks?.length,
+            tracks: window.observedTracks?.length,
         }))
         .catch(() => ({})),
     )
