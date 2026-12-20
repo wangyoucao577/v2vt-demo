@@ -251,8 +251,13 @@
     "gate": "原文和译文独立显示开关。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f16-browser-01"
+      }
+    ]
   },
   {
     "id": "F17",
