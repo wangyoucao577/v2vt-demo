@@ -410,8 +410,13 @@
     "gate": "自动保存同传记录。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f22-hidden-01"
+      }
+    ]
   },
   {
     "id": "F23",

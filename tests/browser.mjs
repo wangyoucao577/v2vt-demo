@@ -29,6 +29,7 @@ const { values: opt } = parseArgs({
     switch: { type: 'boolean' },
     'switch-ui': { type: 'boolean' },
     cycles: { type: 'boolean' },
+    'hidden-captions': { type: 'boolean' },
   },
 })
 if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(opt.url)) throw Error('Only loopback tests allowed')
@@ -38,6 +39,23 @@ if (opt.physical && opt.audio) throw Error('Choose one source')
 if (opt.report && resolve(opt.report).startsWith(resolve('.') + '/'))
   throw Error('Reports must stay outside repository')
 const duration = Number(opt.duration)
+const hidden = opt['hidden-captions']
+if (
+  hidden &&
+  (process.env.CI ||
+    process.env.TINGYI_REAL_TEST !== 'yes' ||
+    opt.mode !== 'live' ||
+    !opt.state ||
+    !opt.report ||
+    !opt.audio ||
+    opt.physical ||
+    opt.repeat !== '1' ||
+    opt.switch ||
+    opt.offline ||
+    opt['switch-ui'] ||
+    duration > 45)
+)
+  throw Error('Hidden caption testing requires one short supervised file run')
 if (
   opt.cycles &&
   (process.env.CI ||
@@ -296,6 +314,7 @@ async function observeFrames(trial, done) {
 }
 let child
 let restore
+let hiddenDeadline
 let unexpected = false
 let disabled = false
 page.on('pageerror', (e) => result.errors.push(e.name))
@@ -360,6 +379,12 @@ try {
       execFileSync('scripts/agent-reaper', [], { stdio: 'inherit' })
     }
     await start.click()
+    if (hidden) {
+      hiddenDeadline = setTimeout(() => {
+        trial.deadline = true
+        void end().click({ timeout: 3000 }).catch(() => {})
+      }, 65000)
+    }
     await page.waitForFunction(
       () =>
         document
@@ -372,6 +397,13 @@ try {
       { timeout: 55000 },
     )
     trial.initial = await shot()
+    if (hidden) {
+      await page.getByLabel('Original', { exact: true }).uncheck()
+      await page.getByLabel('Translation', { exact: true }).uncheck()
+      await button('Show translation').waitFor()
+      trial.hideAt = Date.now()
+      trial.hiddenBefore = await inspect()
+    }
     const options = page.locator('footer select').first().locator('option')
     trial.inputs = (await options.count()) - 1
     if (opt.physical) {
@@ -518,6 +550,14 @@ try {
     await frames
     if (continuity) await continuity.finish()
     if (beforeFault) trial.continuity = await beforeFault.evaluate((verify) => verify())
+    if (hidden) {
+      trial.hiddenAfter = await inspect()
+      assert.ok(trial.hiddenAfter.length > trial.hiddenBefore.length)
+      assert.ok(trial.samples.every((s) => s.visible === 0))
+      await button('Show translation').click()
+      await page.getByLabel('Original', { exact: true }).check()
+      trial.shown = await inspect()
+    }
     child?.kill()
     child = undefined
     await ctx.setOffline(false)
@@ -530,6 +570,7 @@ try {
       await end().click()
     await end().waitFor({ state: 'detached', timeout: 44000 })
     trial.after = await shot()
+    clearTimeout(hiddenDeadline)
     if (continuity) await continuity.checkStopped()
     if (opt.physical || opt.cycles)
       trial.allTracksEnded = await page.evaluate(
@@ -602,6 +643,14 @@ try {
       )
     if (opt.mode === 'live') {
       assert.ok(trial.after.metrics.remote === 'stopped')
+      if (hidden) {
+        assert.ok(!trial.deadline && trial.hiddenAfter.every((r) => r.paired && !r.display))
+        assert.deepEqual(trial.hiddenAfter.map((r) => ({ ...r, display: true })), trial.shown)
+        assert.deepEqual(trial.shown, trial.saved)
+        assert.deepEqual(trial.reloaded, trial.saved)
+        assert.ok(trial.saved.every((row) => row.paired && row.display && !row.conflict))
+        assert.equal(trial.after.metrics.unsaved, '0')
+      }
       if (switchUI) {
         assert.equal(trial.interfaceChanges.length, 6)
         assert.equal(trial.after.metrics.stopProof, 'Status query: STOPPED')
@@ -687,6 +736,7 @@ try {
   console.log('Check incomplete', e.name, (await shot().catch(() => ({}))).alert ?? '')
   process.exitCode = 1
 } finally {
+  clearTimeout(hiddenDeadline)
   clearTimeout(restore)
   child?.kill()
   await ctx.setOffline(false).catch(() => {})
