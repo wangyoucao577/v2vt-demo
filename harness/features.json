@@ -257,8 +257,13 @@
     "gate": "auto 源语言。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f10-auto-start-01"
+      }
+    ]
   },
   {
     "id": "F11",
