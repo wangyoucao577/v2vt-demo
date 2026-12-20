@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
+import { checkHistory } from './history.mjs'
 
 async function deliver(page, count) {
-  await page.evaluate((n) => window.deliver(n), count)
+  const pairs = await page.evaluate((n) => window.deliver(n), count)
   await page.waitForFunction((n) => document.querySelectorAll('.reader article').length === n, count)
+  return pairs
 }
 
 async function position(page) {
@@ -36,16 +38,17 @@ async function checkLatest(page, dir, name) {
 }
 
 export async function checkScrolling(browser, url, mockRoute, dir) {
-  const page = await browser.newPage({
+  const ctx = await browser.newContext({
     viewport: { width: 1024, height: 700 },
     permissions: ['microphone'],
     serviceWorkers: 'block',
   })
   try {
     const errors = []
-    page.on('pageerror', (e) => errors.push(e.message))
-    page.setDefaultTimeout(7500)
-    await page.route('**/*', mockRoute)
+    ctx.on('weberror', (e) => errors.push(e.error().message))
+    ctx.setDefaultTimeout(7500)
+    await ctx.route('**/*', mockRoute)
+    const page = await ctx.newPage()
     await page.goto(url)
     const button = (name) => page.getByRole('button', { name, exact: true })
     await button('Start Translation').click()
@@ -74,13 +77,16 @@ export async function checkScrolling(browser, url, mockRoute, dir) {
     await button('Back to latest').click()
     const resumed = await checkLatest(page, dir, 'F21-return')
     assert.equal(resumed.count, 26)
-    await deliver(page, 30)
+    // Include multiple elapsed seconds in the history fixture.
+    await page.waitForFunction(() => document.querySelector('footer time')?.textContent >= '00:00:02')
+    const pairs = await deliver(page, 30)
     const following = await checkLatest(page, dir, 'F21-follow')
     assert.ok(following.scrollTop > resumed.scrollTop)
     await button('Stop Translation').click()
     await button('Start Translation').waitFor()
+    await checkHistory(page, pairs, dir)
     assert.deepEqual(errors, [])
   } finally {
-    await page.close()
+    await ctx.close()
   }
 }
