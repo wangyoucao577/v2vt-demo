@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
-import { checkDisplay } from './captions.mjs'
+import { checkBilingual, checkDisplay } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
@@ -58,6 +58,7 @@ const api={RTM:class {
         const [a,b]=data[i%4]
         say(i,false,b);say(i,true,a.slice(0,4),false);say(i,true,a);say(i,false,b)
       }
+      return Array.from({length:n},(_,i)=>data[i%data.length])
     }
     this.listeners.linkState?.({currentState:'CONNECTED'})
   }
@@ -213,6 +214,7 @@ try {
   await p.evaluate(() => window.deliver())
   await expectCount(4)
   await checkDisplay(p, screenshots)
+  await checkBilingual(p, screenshots)
   await capture('desktop-live')
   assert.equal(await p.locator('[data-side=original]').count(), 9)
   await button('Diagnostics').click()

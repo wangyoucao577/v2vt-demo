@@ -8,6 +8,45 @@ export async function observe(page, dir, name, data) {
   await writeFile(join(dir, name + '.json'), JSON.stringify(data, null, 2), { mode: 0o600 })
 }
 
+export async function checkBilingual(page, dir) {
+  // Re-deliver the same turns, including provisional originals and duplicate final translations.
+  const pairs = await page.evaluate(() => window.deliver(9))
+  assert.equal(pairs.length, 9)
+  const expected = pairs.map(([original, translation], index) => ({
+    order: String(index),
+    parts: [
+      ['original', 'en-US', 'true', original],
+      ['translation', 'zh-CN', 'true', translation],
+    ],
+  }))
+  const desktop = page.viewportSize()
+  for (const viewport of [{ width: 390, height: 844 }, desktop]) {
+    await page.setViewportSize(viewport)
+    const rows = page.locator('.reader article')
+    const geometry = []
+    for (const row of [rows.first(), rows.last()]) {
+      await row.scrollIntoViewIfNeeded()
+      const top = await row.locator('[data-side=original]').boundingBox()
+      const bottom = await row.locator('[data-side=translation]').boundingBox()
+      assert.ok(top?.height > 0 && bottom?.height > 0 && top.y + top.height <= bottom.y)
+      geometry.push({ top, bottom })
+    }
+    const actual = await rows.evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        order: node.dataset.row,
+        parts: Array.from(node.querySelectorAll('p'), (p) => [
+          p.dataset.side,
+          p.lang,
+          p.dataset.final,
+          p.textContent,
+        ]),
+      })),
+    )
+    await observe(page, dir, 'F17-' + viewport.width, { viewport, pairs, actual, geometry })
+    assert.deepEqual(actual, expected)
+  }
+}
+
 export async function checkDisplay(page, dir) {
   const original = page.getByLabel('Original', { exact: true })
   const translation = page.getByLabel('Translation', { exact: true })

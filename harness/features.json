@@ -265,8 +265,13 @@
     "gate": "双语字幕同时显示。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f17-browser-01"
+      }
+    ]
   },
   {
     "id": "F18",
