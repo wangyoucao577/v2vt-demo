@@ -327,8 +327,13 @@
     "gate": "不同同传可并行，同一次启动重试不重复创建 Agent，停止一个任务不影响其他任务。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "f15-parallel-01"
+      }
+    ]
   },
   {
     "id": "F16",
