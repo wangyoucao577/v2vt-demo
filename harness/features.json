@@ -86,8 +86,13 @@
     "gate": "默认英文界面。",
     "min_evidence": "L1",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f01-first-visit-01"
+      }
+    ]
   },
   {
     "id": "F02",

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
+import { checkDefaultLanguage } from './default-language.mjs'
 
 const screenshots = process.env.TINGYI_SCREENSHOTS
 if (screenshots) await mkdir(screenshots, { recursive: true, mode: 0o700 })
@@ -167,6 +168,7 @@ const size = async (width, height) => {
   assert.deepEqual(shapes, [], String(width) + 'x' + height + ' overflow ' + shapes)
 }
 try {
+  await checkDefaultLanguage(browser, url, screenshots)
   await p.goto(url, { waitUntil: 'networkidle' })
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
   assert.equal(await p.evaluate(() => window.mics.length), 0)
@@ -271,7 +273,7 @@ try {
     calls,
   )
 } catch (e) {
-  console.error(e.message, errors, calls, await main.innerText().then((s) => s.slice(0, 420)))
+  console.error(e.message, errors, calls, (await main.allInnerTexts()).join(' ').slice(0, 420))
   await capture('failure')
   process.exitCode = 1
 } finally {
