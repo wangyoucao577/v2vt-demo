@@ -61,6 +61,66 @@ async function changeInputs(page, dir) {
   await page.waitForFunction(() => window.inputs.every((t) => t.readyState === 'ended'))
 }
 
+async function checkLevel(page, dir) {
+  await page.evaluate(async () => {
+    const ctx = new AudioContext()
+    const tone = ctx.createOscillator()
+    tone.frequency.value = 500
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    // Feed a track directly, never the speaker output.
+    const target = ctx.createMediaStreamDestination()
+    tone.connect(gain).connect(target)
+    tone.start()
+    await ctx.resume()
+    window.signal = { ctx, tone, gain, track: target.stream.getAudioTracks()[0] }
+    navigator.mediaDevices.getUserMedia = async () => target.stream
+  })
+  try {
+    await page.getByRole('button', { name: 'Test microphone', exact: true }).click()
+    await page.getByRole('heading', { name: 'Local microphone test' }).waitFor()
+    const readings = []
+    for (const gain of [0, 0.02, 0.12, 0]) {
+      const frame = await page.evaluate((v) => {
+        window.signal.gain.gain.value = v
+        return Number(document.querySelector('[data-stat=windows]').textContent)
+      }, gain)
+      const measurement = await page.waitForFunction(
+        ({ gain, frame }) => {
+          const stat = (key) => Number(document.querySelector('[data-stat=' + key + ']').textContent)
+          const rms = stat('rms')
+          if (stat('windows') < frame + 4 || Math.abs(rms - gain / Math.sqrt(2)) > 0.002) return false
+          const meter = document.querySelector('footer [role=meter]')
+          return {
+            rms,
+            frames: stat('windows'),
+            value: Number(meter.getAttribute('aria-valuenow')),
+            bars: [...meter.querySelectorAll('.filled')].filter((el) => el.clientWidth > 0).length,
+          }
+        },
+        { gain, frame },
+      )
+      readings.push(await measurement.jsonValue())
+    }
+    await page.getByRole('button', { name: 'End test' }).click()
+    await page.waitForFunction(() => window.signal.track.readyState === 'ended')
+    await observe(page, dir, 'F07-levels', readings)
+    for (const key of ['rms', 'value', 'bars']) {
+      const [silent, soft, loud, quiet] = readings.map((sample) => sample[key])
+      assert.equal(silent, 0)
+      assert.ok(soft > 0 && loud > soft)
+      assert.equal(quiet, 0)
+    }
+  } finally {
+    await page.evaluate(async () => {
+      const { tone, track, ctx } = window.signal
+      tone.stop()
+      track.stop()
+      await ctx.close()
+    })
+  }
+}
+
 // Use the local unconfigured Worker and Chrome's fake devices. No SDK or remote operations.
 export async function checkLocalInput(browser, url, dir) {
   const page = await browser.newPage({ permissions: ['microphone'], serviceWorkers: 'block' })
@@ -152,6 +212,7 @@ export async function checkLocalInput(browser, url, dir) {
     })
     await button('Close').click()
     await changeInputs(page, dir)
+    await checkLevel(page, dir)
     await page.evaluate(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException('', 'NotAllowedError')

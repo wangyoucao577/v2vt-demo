@@ -173,8 +173,17 @@
     "gate": "实时输入音量。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f07-browser-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f07-prior-mic-01"
+      }
+    ]
   },
   {
     "id": "F08",
