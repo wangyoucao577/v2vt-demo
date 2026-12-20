@@ -6,6 +6,7 @@ import { checkDefaultLanguage } from './default-language.mjs'
 import { checkBilingual, checkDisplay, checkSizes } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
+import { checkScrolling } from './scrolling.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
 
 const screenshots = process.env.TINGYI_SCREENSHOTS
@@ -291,6 +292,7 @@ try {
   await button('测试麦克风').click()
   await p.getByRole('alert').waitFor()
   assert.match(await p.getByRole('alert').innerText(), /权限/)
+  await checkScrolling(browser, url, mockRoute, screenshots)
   assert.equal(events.length, 0)
   assert.deepEqual(errors, [])
   console.log(
