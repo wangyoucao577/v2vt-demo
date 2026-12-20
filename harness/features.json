@@ -571,6 +571,11 @@
     "min_evidence": "L2",
     "owner": "ai",
     "status": "NOT VERIFIED",
-    "evidence": []
+    "evidence": [
+      {
+        "level": "L0",
+        "ref": "f32-offline-01"
+      }
+    ]
   }
 ]
