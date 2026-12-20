@@ -5,8 +5,13 @@
     "gate": "译文定稿 P95 ≤ 5 秒，每句定稿原文都有对应译文",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L3",
+        "ref": "e1-ten-01"
+      }
+    ]
   },
   {
     "id": "E2",
