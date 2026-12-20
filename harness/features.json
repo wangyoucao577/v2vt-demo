@@ -137,8 +137,17 @@
     "gate": "选择音频输入设备。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
-    "evidence": []
+    "status": "READY FOR VERIFY",
+    "evidence": [
+      {
+        "level": "L1",
+        "ref": "f05-browser-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f05-prior-mic-01"
+      }
+    ]
   },
   {
     "id": "F06",

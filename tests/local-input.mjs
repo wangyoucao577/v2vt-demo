@@ -1,6 +1,40 @@
 import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
 
+async function changeInputs(page, dir) {
+  const chooser = page.locator('footer .device select')
+  const choices = await chooser.evaluate((node) =>
+    Array.from(node.options)
+      .filter((opt) => opt.value && !['default', 'communications'].includes(opt.value))
+      .map((opt) => opt.index),
+  )
+  assert.ok(choices.length >= 2)
+  for (const [i, index] of choices.slice(0, 2).entries()) {
+    await chooser.selectOption({ index })
+    if (!i) await page.getByRole('button', { name: 'Test microphone', exact: true }).click()
+    await page.waitForFunction((index) => {
+      const input = document.querySelector('footer .device select')
+      const track = window.inputs.at(-1)
+      return (
+        input.selectedIndex === index &&
+        track.readyState === 'live' &&
+        track.getSettings().deviceId === input.value &&
+        !input.disabled
+      )
+    }, index)
+    const state = await chooser.evaluate((input) => ({
+      index: input.selectedIndex,
+      matches: window.inputs.at(-1).getSettings().deviceId === input.value,
+      tracks: window.inputs.map((t) => t.readyState),
+    }))
+    await observe(page, dir, 'F05-input-' + i, state)
+    assert.ok(state.matches)
+    assert.deepEqual(state.tracks, i ? ['ended', 'ended', 'live'] : ['ended', 'live'])
+  }
+  await page.getByRole('button', { name: 'End test' }).click()
+  await page.waitForFunction(() => window.inputs.every((t) => t.readyState === 'ended'))
+}
+
 // Use the local unconfigured Worker and Chrome's fake devices. No SDK or remote operations.
 export async function checkLocalInput(browser, url, dir) {
   const page = await browser.newPage({ permissions: ['microphone'], serviceWorkers: 'block' })
@@ -87,6 +121,7 @@ export async function checkLocalInput(browser, url, dir) {
       unexpected,
     })
     await button('Close').click()
+    await changeInputs(page, dir)
     await page.evaluate(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException('', 'NotAllowedError')
