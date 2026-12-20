@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { authorizeClaims } from '../worker/access.ts'
 import { profile } from '../worker/profile.ts'
 import { nextDeadline } from '../worker/lifecycle.ts'
-import { isPair, supportedPairs } from '../src/contract.ts'
+import { defaultPairs, isPair, supportedPairs } from '../src/contract.ts'
 
 const settings = { ACCESS_EMAIL: 'owner@example.org', HEALTH_CLIENT_ID: 'health', TEST_CLIENT_ID: 'test' }
 const base = { exp: 2e9, type: 'app', sub: 'user', email: 'owner@example.org' }
@@ -34,6 +34,17 @@ test('production heartbeat is independent of test deadlines', () => {
   assert.ok(nextDeadline({ ...r, test: true }) < now)
   assert.equal(nextDeadline({ ...r, test: true, testWindow: 'english-10' }), 625100)
   assert.equal(nextDeadline({ ...r, test: true, testWindow: 'continuous-60' }), 3625100)
+})
+test('explicit language lists retain auto as a source only', () => {
+  assert.deepEqual(supportedPairs(defaultPairs), defaultPairs)
+  assert.deepEqual(
+    supportedPairs([
+      ['auto', 'zh-CN'],
+      ['zh-CN', 'auto'],
+      ['AUTO', 'en-US'],
+    ]),
+    [['auto', 'zh-CN']],
+  )
 })
 test('server rejects unsafe profile, invalid combinations and same language', () => {
   const value = { path: '/api/sample/v1/projects', properties: {} }

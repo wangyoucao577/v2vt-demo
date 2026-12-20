@@ -44,7 +44,14 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
       AGORA_APP_ID: key(),
       AGORA_APP_CERTIFICATE: certificate,
       ENABLE_AGENT: 'yes',
-      SERVICE_PROFILE: JSON.stringify({ path: '/api/example/v1/projects', properties: {} }),
+      SERVICE_PROFILE: JSON.stringify({
+        path: '/api/example/v1/projects',
+        properties: {},
+        pairs: [
+          ['en-US', 'zh-CN'],
+          ['auto', 'zh-CN'],
+        ],
+      }),
     },
     durableObjects: { RUNS: { className: 'Session', useSQLite: true } },
     serviceBindings: { ASSETS: async () => new LocalResponse('fixture') },
@@ -76,6 +83,14 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
     assert.equal((await call('/api/health', health)).status, 200)
     assert.equal((await call('/api/config', health, {})).status, 403)
     assert.equal((await call('/api/config', owner, {}, 'https://other.example')).status, 403)
+    const config = await (await call('/api/config', owner, {})).json()
+    assert.deepEqual(config.pairs, [
+      ['en-US', 'zh-CN'],
+      ['auto', 'zh-CN'],
+    ])
+    const auto = { id: key(), source: 'auto', target: 'zh-CN' }
+    assert.equal((await call('/api/prepare', owner, auto)).status, 200)
+    assert.equal((await call('/api/stop', owner, { id: auto.id, epoch: 1 })).status, 200)
     const spec = { id: key(), source: 'en-US', target: 'zh-CN' }
     assert.equal((await call('/api/prepare', health, spec)).status, 403)
     const ticket = await (await call('/api/prepare', owner, spec)).json()

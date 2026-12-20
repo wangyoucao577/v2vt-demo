@@ -22,8 +22,10 @@ export function supportedPairs(value: unknown) {
     (p): p is string[] =>
       Array.isArray(p) &&
       p.length === 2 &&
-      p.every((s) => typeof s === 'string' && code.test(s)) &&
-      p[1] !== 'auto' &&
+      typeof p[0] === 'string' &&
+      (p[0] === 'auto' || code.test(p[0])) &&
+      typeof p[1] === 'string' &&
+      code.test(p[1]) &&
       p[0] !== p[1],
   )
   return pairs.length ? pairs : defaultPairs
