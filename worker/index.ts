@@ -3,10 +3,12 @@ import { available, request, type Operation, type ProviderResult } from './provi
 import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from './lifecycle.ts'
 
 import { identify, type AccessSettings } from './access.ts'
+import { githubAccess, type GitHubSettings } from './github.ts'
 import { profile } from './profile.ts'
 import { supportedPairs, isPair } from '../src/contract.ts'
 
-interface Env extends AccessSettings {
+interface Env extends AccessSettings, GitHubSettings {
+  AUTH_MODE?: string
   RUNS: DurableObjectNamespace
   ASSETS?: Fetcher
   LOCAL_GUARD?: string
@@ -46,18 +48,28 @@ export default {
       url.hostname === '127.0.0.1' &&
       !!env.LOCAL_GUARD &&
       req.headers.get('X-Local-Guard') === env.LOCAL_GUARD
-    const actor = local ? { role: 'test', subject: '' } : await identify(req, env)
+    const github = env.AUTH_MODE === 'github'
+    const actor = local
+      ? { role: 'test', subject: '' }
+      : github
+        ? await githubAccess(req, env)
+        : !env.AUTH_MODE || env.AUTH_MODE === 'access'
+          ? await identify(req, env)
+          : undefined
+    if (actor instanceof Response) return actor
     if (!actor) return reply({}, 403)
     if (url.pathname === '/api/health' && req.method === 'GET')
       return reply({ ok: valid(env) && hasService(env) && isLive(env), version: env.VERSION?.id })
     if (!url.pathname.startsWith('/api/')) {
       if (!env.ASSETS || !['HEAD', 'GET'].includes(req.method)) return reply({}, 404)
-      const asset = await env.ASSETS.fetch(req)
+      const clean = new Request(req)
+      for (const key of ['Cookie', 'Authorization', 'Cf-Access-Jwt-Assertion', 'CF-Access-Client-Secret'])
+        clean.headers.delete(key)
+      const asset = await env.ASSETS.fetch(clean)
       const headers = new Headers(asset.headers)
-      headers.set(
-        'Cache-Control',
-        url.pathname.startsWith('/assets/') ? 'private, max-age=604800, immutable' : 'no-cache',
-      )
+      const cacheable = url.pathname.startsWith('/assets/')
+      const assetCache = github ? 'private, no-cache' : 'private, max-age=604800, immutable'
+      headers.set('Cache-Control', cacheable ? assetCache : 'private, no-store')
       headers.set('X-Content-Type-Options', 'nosniff')
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Permissions-Policy', 'camera=(), microphone=(self), screen-wake-lock=(self)')
@@ -84,6 +96,7 @@ export default {
         provider: hasService(env),
         pairs: pairs(env),
         local,
+        github: github && actor.role === 'owner',
       })
     if (!commands.includes(op) || (!local && ['audit', 'reconcile'].includes(op))) return reply({}, 404)
     if (Number(req.headers.get('Content-Length')) > 2048) return reply({}, 413)

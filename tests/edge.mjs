@@ -28,7 +28,7 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
   const certificate = key()
   const build = await readBuild('dist')
   let remoteCalls = 0
-  const mf = new Miniflare({
+  const options = {
     host: '127.0.0.1',
     port: 0,
     compatibilityDate: '2026-06-01',
@@ -59,6 +59,8 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
     durableObjects: { RUNS: { className: 'Session', useSQLite: true } },
     serviceBindings: {
       ASSETS: async (request) => {
+        if (['Cookie', 'Authorization', 'Cf-Access-Jwt-Assertion'].some((key) => request.headers.has(key)))
+          return new LocalResponse(null, { status: 400 })
         const path = new URL(request.url).pathname
         if (path === '/') return new LocalResponse(build.html, { headers: { 'content-type': 'text/html' } })
         if (!build.assets.includes(path)) return new LocalResponse(null, { status: 404 })
@@ -73,7 +75,8 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
       remoteCalls++
       return new LocalResponse(null, { status: 503 })
     },
-  })
+  }
+  const mf = new Miniflare(options)
   const base = 'https://' + host
   const call = (path, jwt, data, origin = base) =>
     mf.dispatchFetch(base + path, {
@@ -118,7 +121,122 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
     assert.equal((await call('/api/status', owner, { id: spec.id })).status, 200)
     assert.equal((await call('/api/stop', owner, { id: spec.id, epoch: 1 })).status, 200)
     assert.equal(remoteCalls, 0)
+    await githubChecks(mf, options, base, build, owner)
   } finally {
     await mf.dispose()
   }
 })
+
+async function githubChecks(mf, options, base, build, accessJwt) {
+  const keys = await generateKeyPair('RS256')
+  const pub = await exportJWK(keys.publicKey)
+  const issuer = 'https://token.actions.githubusercontent.com'
+  const signing = randomBytes(32).toString('hex')
+  let unexpected = 0
+  await mf.setOptions({
+    ...options,
+    bindings: {
+      ...options.bindings,
+      AUTH_MODE: 'github',
+      OWNER_GITHUB_ID: '42',
+      DEPLOY_REPO_ID: '999',
+      SESSION_SECRET: randomBytes(32).toString('hex'),
+      OAUTH_CLIENT_ID: 'fixture',
+      OAUTH_CLIENT_SECRET: randomBytes(24).toString('hex'),
+      TEST_SECRET: signing,
+    },
+    outboundService: async (req) => {
+      if (req.url === issuer + '/.well-known/jwks')
+        return LocalResponse.json({ keys: [{ ...pub, kid: 'ci', alg: 'RS256' }] })
+      if (req.url === 'https://github.com/login/oauth/access_token' && req.method === 'POST')
+        return LocalResponse.json({ access_token: 'fixture', scope: '' })
+      if (req.url === 'https://api.github.com/user' && req.headers.get('Authorization') === 'Bearer fixture')
+        return LocalResponse.json({ id: 42 })
+      unexpected++
+      return new LocalResponse(null, { status: 503 })
+    },
+  })
+  const request = (path, headers = {}, body) =>
+    mf.dispatchFetch(base + path, {
+      method: body ? 'POST' : 'GET',
+      redirect: 'manual',
+      headers: { Origin: base, 'Content-Type': 'application/json', 'X-TingYi': '1', ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  const start = await request('/')
+  assert.equal(start.status, 401)
+  assert.ok((await start.text()).includes('Sign in with GitHub'))
+  assert.equal((await request('/', { 'Cf-Access-Jwt-Assertion': accessJwt })).status, 401)
+  assert.equal((await request('/api/config', { 'X-Local-Guard': 'unused' }, {})).status, 401)
+  const flow = await request('/auth/login')
+  assert.equal(flow.status, 302)
+  const state = new URL(flow.headers.get('location')).searchParams.get('state')
+  const res = await request('/auth/callback?code=fixture&state=' + state, {
+    Cookie: flow.headers.get('set-cookie').split(';')[0],
+  })
+  assert.equal(res.status, 303)
+  const raw = res.headers.getSetCookie().find((s) => s.startsWith('__Host-tingyi='))
+  const session = { Cookie: raw.split(';')[0] }
+  assert.equal((await request('/', session)).status, 200)
+  assert.ok((await (await request('/api/config', session, {})).json()).github)
+  assert.equal(
+    (await request('/api/config', { ...session, Origin: 'https://other.example' }, {})).status,
+    403,
+  )
+  const health = async (overrides = {}) =>
+    'Bearer ' +
+    (await new SignJWT({
+      repository: 'example/repo',
+      repository_id: '999',
+      repository_owner_id: '42',
+      ref: 'refs/heads/main',
+      workflow_ref: 'example/repo/.github/workflows/verify.yml@refs/heads/main',
+      environment: 'production',
+      event_name: 'push',
+      ...overrides,
+    })
+      .setSubject('repo:example/repo:environment:production')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .setAudience(base)
+      .setIssuer(issuer)
+      .setProtectedHeader({ alg: 'RS256', kid: 'ci' })
+      .sign(keys.privateKey))
+  const probe = { Authorization: await health() }
+  await verifyRelease(
+    (path, authenticated, method) =>
+      request(path, authenticated ? probe : {}, method === 'POST' ? {} : undefined),
+    'fixture-version',
+    build,
+  )
+  for (const override of [
+    { event_name: 'pull_request' },
+    { ref: 'refs/heads/feature' },
+    { repository_id: '123' },
+    { repository_owner_id: '23' },
+    { environment: 'preview' },
+    { workflow_ref: 'other' },
+  ]) {
+    assert.equal((await request('/api/health', { Authorization: await health(override) })).status, 403)
+  }
+  const id = randomBytes(16).toString('hex')
+  const spec = { id, source: 'en-US', target: 'zh-CN' }
+  assert.equal((await request('/api/prepare', probe, spec)).status, 403)
+  assert.equal((await request('/api/start', probe, { id, epoch: 1 })).status, 403)
+  assert.equal((await request('/api/prepare', session, spec)).status, 200)
+  const testJwt = await new SignJWT({})
+    .setSubject('test')
+    .setIssuedAt()
+    .setExpirationTime('2m')
+    .setIssuer('tingyi-test')
+    .setAudience(base)
+    .setProtectedHeader({ alg: 'HS256' })
+    .sign(new TextEncoder().encode(signing))
+  assert.equal(
+    (await request('/api/status', { Authorization: 'TingYi-Test ' + testJwt }, { id })).status,
+    404,
+  )
+  assert.equal((await request('/api/status', session, { id })).status, 200)
+  assert.equal((await request('/api/stop', session, { id, epoch: 1 })).status, 200)
+  assert.equal(unexpected, 0)
+}

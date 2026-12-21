@@ -25,6 +25,6 @@ Keep the page visible on mobile. The operating system can suspend input or relea
 - `npm run bundle` checks Worker packaging without publishing.
 - `npm run test:browser` runs a local synthetic input check against the running loopback server.
 
-The development server is only for loopback use. Never expose it through a tunnel. Production requires Access, private service configuration and the Worker deployment described in [Operations](docs/operations.md).
+The development server is only for loopback use. Never expose it through a tunnel. Production can use a single-owner GitHub login on Workers Free without a Zero Trust subscription. The Worker protects the app, static assets and APIs. See [Operations](docs/operations.md) for registration, private bindings and release setup. The translation provider bills separately.
 
 See [Architecture and behavior](docs/architecture.md) and [Validation](docs/validation.md).

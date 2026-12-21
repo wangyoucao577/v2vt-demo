@@ -4,9 +4,9 @@ The checked-in configuration contains no account identifiers, credentials, priva
 
 ## Production prerequisites
 
-1. Prepare an owner-controlled Workers Free account and a single canonical workers.dev hostname. Enable Zero Trust Access for the entire Worker, including all routes. Do not enable Workers Builds. Keep version URLs disabled and keep other environments separate from live resources.
-2. Set an exact email allowlist for the owner. Create separate Service Auth identities for integration tests and read-only health checks. Neither identity may be shared with the other. Never put client secrets in frontend code. Store integration credentials in the local OS keychain, not in repository or PR secrets.
-3. Set production Worker Secrets directly through Cloudflare. Keep all values outside version control. Do not use client environment variables, build-time substitutions, or an application settings form for credentials.
+1. Prepare an owner-controlled Workers Free account and a single canonical workers.dev hostname. Keep the Worker in front of every route with `run_worker_first`. Do not enable Workers Builds. Keep version URLs disabled and keep other environments separate from live resources.
+2. Register a dedicated [GitHub OAuth App](https://github.com/settings/developers) with homepage `https://<SITE_HOST>/` and callback `https://<SITE_HOST>/auth/callback`. Leave device flow disabled. Use the repository owner's numeric GitHub user ID for the allowlist. The login requests no OAuth scopes and checks the user ID on every sign-in.
+3. The owner sets production Worker Secrets directly through Cloudflare. Before the first release, provision the Worker and its bindings without a public route. Wrangler can create a draft when the owner adds the first secret with `wrangler secret put SESSION_SECRET --name tingyi`. Use interactive prompts or the dashboard. Keep all values outside version control. Do not use client environment variables, build-time substitutions, or an application settings form for credentials.
 4. Provision the SQLite Durable Object binding and its initial migration with the protected first release. The worker validates the canonical host and application JWT before serving static files or API requests. Anonymous, missing and mismatched claims must fail closed.
 5. Protect main with PR-only changes, the required **Verify** check, no force pushes and no permission bypass. Limit deployment permissions to trusted code. Restrict the GitHub production environment to the main branch. Provision the initial branch and first protected deployment separately if there is no existing deployment to roll back to.
 
@@ -14,13 +14,25 @@ The checked-in configuration contains no account identifiers, credentials, priva
 |---|---|
 | AGORA_APP_ID, AGORA_APP_CERTIFICATE | Dedicated live project credentials. The browser receives only the App ID and short client permissions |
 | SERVICE_PROFILE | Server-only JSON supplied by the service operator. Use the approved service path, server-side feature properties, supported pairs and positive idle timeout. Keep this out of GitHub |
-| ACCESS_ISSUER | Exact HTTPS team origin, without a trailing slash |
-| ACCESS_AUD, ACCESS_EMAIL | Expected Access application audience and owner email |
-| HEALTH_CLIENT_ID, TEST_CLIENT_ID | Distinct authorized service identity identifiers. Worker checks the signed claim |
-| SITE_HOST | Canonical hostname only |
+| OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET | Credentials from the dedicated GitHub OAuth App, stored only on the Worker |
+| OWNER_GITHUB_ID | Numeric ID of the single owner of the deployment repository |
+| SESSION_SECRET | Independent random session signing secret with at least 32 bytes of entropy. Rotate to invalidate existing sessions |
+| AUTH_MODE, SITE_HOST, DEPLOY_REPO_ID | The GitHub release sets these to `github`, the canonical hostname and the numeric deployment repository ID |
+| TEST_SECRET | Optional, disabled when absent. Use a separate random key for supervised integration tests only |
 | ENABLE_AGENT | Set to `yes` only for an authorized live service |
 
-Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `HEALTH_ID` and `HEALTH_SECRET`. Set its `SITE_HOST` variable to the protected Worker hostname. Store neither Agora credential in GitHub. Scope the deployment API token to the required account and Worker operations. Deployment authority can alter code that reads Worker Secrets.
+Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set its `SITE_HOST` variable to the protected Worker hostname without a scheme or path. Store neither Agora credential in GitHub. Scope the deployment API token to the required account and Worker operations. Deployment authority can alter code that reads Worker Secrets.
+
+## Identity boundaries
+
+- The GitHub web flow uses a short-lived state cookie, PKCE and a fixed callback. The Worker uses the GitHub grant only to read the numeric user ID. It issues a 12-hour, host-only, HttpOnly session. **Sign out** in Settings clears the site's cookies. Local history remains in this browser. On a shared device, use a separate browser profile.
+- The production release job can request a short-lived GitHub Actions OIDC token for the site's HTTPS origin. Its signed claims must match the owner and repository IDs, production environment, push event, main branch and release workflow. This identity can load the built site and health endpoint only. Pull-request verification receives no OIDC permission.
+- Optional test clients use an independently signed HS256 JWT in the `TingYi-Test` authorization scheme. Use issuer `tingyi-test`, subject `test`, audience equal to the HTTPS origin, issued-at and expiry within five minutes. Keep the key in an owner-controlled secret store outside CI. This identity has separate records and can incur translation charges.
+- Existing Cloudflare Access installations can retain their own Access policies, Worker bindings `ACCESS_ISSUER`, `ACCESS_AUD`, `ACCESS_EMAIL`, `HEALTH_CLIENT_ID`, `TEST_CLIENT_ID`, `SITE_HOST` and production secrets `HEALTH_ID` and `HEALTH_SECRET`. Leave both health secrets unset for GitHub mode. A GitHub-configured Worker never falls back to Access assertions.
+
+## Free tier
+
+Workers Free and SQLite Durable Objects have [usage limits](https://developers.cloudflare.com/workers/platform/limits/). Exhausting them can interrupt access, including cleanup requests. Keep provider-side idle protection in place. Worker limits do not cap audio service charges. GitHub login does not require Cloudflare Zero Trust, a payment method for that plan, or a paid Workers subscription.
 
 ## Release and recovery
 

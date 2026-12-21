@@ -2,6 +2,8 @@
 
 ## Request path
 
+On the production hostname, a request without a session can reach only the sign-in prompt and authentication routes. The Worker validates the session before fetching any application assets or handling a translation API request. Login state, session, deployment and optional integration credentials have separate purposes. The local supervisor uses its existing loopback-only boundary. See [Operations](operations.md) for binding and session lifetimes.
+
 The React client owns a session independently of rendering and localization. A browser tab requests its microphone only in response to a user action or when resuming a known active record after an allowed reload. Chrome can provide input frames independently of playback policy. Browsers without the frame processor use Web Audio analysis. Device labels describe the effective route where available. A live track, moving sample counters, outgoing packets and remote captions are distinct observations.
 
 The browser publishes one local audio track through the RTC SDK and listens for captions through the RTM SDK. No audio, transcript, signing secret or long-lived service credential is sent to a custom data store on the server. The Worker checks the authenticated identity, issues short client permissions and coordinates remote operations with a SQLite Durable Object per run. Source and target pairs are validated by the server.

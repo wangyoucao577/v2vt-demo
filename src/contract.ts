@@ -11,6 +11,7 @@ export type Config = {
   provider: boolean
   pairs: string[][]
   local?: boolean
+  github?: boolean
 }
 export function isPair(pairs: string[][], source: string, target: string) {
   return source !== target && pairs.some((p) => p[0] === source && p[1] === target)

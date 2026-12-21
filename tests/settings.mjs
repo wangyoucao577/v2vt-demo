@@ -36,6 +36,26 @@ export async function checkSettings(browser, url, mockRoute, dir) {
     await check('configured', 'Configured')
     await dialog.getByRole('button', { name: 'Check connection' }).click()
     await check('failed', 'Check failed')
+    assert.equal(await dialog.getByRole('button', { name: 'Sign out' }).count(), 0)
+    await page.route(url + '/api/config', (route) =>
+      route.fulfill({
+        json: { configured: false, enabled: false, github: true, pairs: [['en-US', 'zh-CN']] },
+      }),
+    )
+    let signedOut = false
+    await page.route(url + '/auth/logout', (route) => {
+      const headers = route.request().headers()
+      signedOut = route.request().method() === 'POST' && headers.origin === url && headers['x-tingyi'] === '1'
+      return route.fulfill({ status: 204 })
+    })
+    await page.reload()
+    await settings.click()
+    await page.route(url + '/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Signed out</h1>' }),
+    )
+    await dialog.getByRole('button', { name: 'Sign out' }).click()
+    await page.getByText('Signed out').waitFor()
+    assert.ok(signedOut)
   } finally {
     await page.close()
   }
