@@ -6,7 +6,7 @@ The checked-in configuration contains no account identifiers, credentials, priva
 
 1. Prepare an owner-controlled Workers Free account and a single canonical workers.dev hostname. Keep the Worker in front of every route with `run_worker_first`. Do not enable Workers Builds. Keep version URLs disabled and keep other environments separate from live resources.
 2. Register a dedicated [GitHub OAuth App](https://github.com/settings/developers) with homepage `https://<SITE_HOST>/` and callback `https://<SITE_HOST>/auth/callback`. Leave device flow disabled. Use the repository owner's numeric GitHub user ID for the allowlist. The login requests no OAuth scopes and checks the user ID on every sign-in.
-3. The owner sets production Worker Secrets directly through Cloudflare. Before the first release, provision the Worker and its bindings without a public route. Wrangler can create a draft when the owner adds the first secret with `wrangler secret put SESSION_SECRET --name tingyi`. Use interactive prompts or the dashboard. Keep all values outside version control. Do not use client environment variables, build-time substitutions, or an application settings form for credentials.
+3. Prepare the empty Worker as described below. The owner sets production Worker Secrets directly through Cloudflare before the first release. Use interactive prompts or the dashboard. Keep all values outside version control. Do not use client environment variables, build-time substitutions, or an application settings form for credentials.
 4. Provision the SQLite Durable Object binding and its initial migration with the protected first release. The worker validates the canonical host and application JWT before serving static files or API requests. Anonymous, missing and mismatched claims must fail closed.
 5. Protect main with PR-only changes, the required **Verify** check, no force pushes and no permission bypass. Limit deployment permissions to trusted code. Restrict the GitHub production environment to the main branch. Provision the initial branch and first protected deployment separately if there is no existing deployment to roll back to.
 
@@ -22,6 +22,13 @@ The checked-in configuration contains no account identifiers, credentials, priva
 | ENABLE_AGENT | Set to `yes` only for an authorized live service |
 
 Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set its `SITE_HOST` variable to the protected Worker hostname without a scheme or path. Store neither Agora credential in GitHub. Scope the deployment API token to the required account and Worker operations. Deployment authority can alter code that reads Worker Secrets.
+
+## Prepare the empty Worker once
+
+1. Confirm the account is on Workers Free and the account subdomain matches `SITE_HOST`. Set the two deployment secrets above in the main-only `production` environment. The [create operation](https://developers.cloudflare.com/api/resources/workers/subresources/beta/subresources/workers/methods/create/) accepts Workers Scripts Write for that account. Leave the repository variable `TINGYI_RELEASE` unset.
+2. As the personal repository owner, open **Actions → Verify and publish → Run workflow**. Select protected `main`, check **Create an empty tingyi Worker with public access and previews disabled**, and run it once. Check the result of **Prepare empty Worker**. A skipped job does not confirm creation.
+3. After Verify and a current-commit check, the job checks the account subdomain and the Worker name. It sends a single create-only request with the public subdomain and previews disabled. It checks the saved settings and requires an empty version list. It uploads no code, bindings or assets. PRs, pushes and reruns cannot trigger this step. Manual runs cannot execute the release job.
+4. If a check fails, inspect the Worker list before taking further action. An interrupted request may have created the Worker. Never overwrite an existing Worker to retry. Check that there are no public routes, previews or deployed versions before adding bindings. Keep the release switch off until all prerequisites are confirmed.
 
 ## Identity boundaries
 
