@@ -22,6 +22,8 @@ const zh: Record<string, string> = {
   History: '历史记录',
   'Previous translations': '历史记录',
   Settings: '设置',
+  'Sign out': '退出登录',
+  'Could not sign out. Try again.': '未能退出登录，请重试。',
   Diagnostics: '诊断',
   'Interface language': '界面语言',
   Original: '原文',

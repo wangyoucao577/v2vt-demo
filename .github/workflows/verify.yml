@@ -34,6 +34,9 @@ jobs:
   release:
     name: Publish and verify
     needs: verify
+    permissions:
+      contents: read
+      id-token: write
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TINGYI_RELEASE == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12

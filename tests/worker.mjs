@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 const key = () => randomBytes(16).toString('hex')
-const configFields = ['configured', 'enabled', 'local', 'pairs', 'provider']
+const configFields = ['configured', 'enabled', 'github', 'local', 'pairs', 'provider']
 const ticketFields = ['agent', 'appId', 'channel', 'epoch', 'rtc', 'rtm', 'uid']
 
 async function checkFields(name, response, fields) {

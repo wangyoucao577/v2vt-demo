@@ -365,6 +365,23 @@ function App() {
   const [original, setOriginal] = useState(preference('original') === '1')
   const [translation, setTranslation] = useState(preference('translation') !== '0' || !original)
   const [panelError, setPanelError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+  const signOut = async () => {
+    setSigningOut(true)
+    try {
+      const res = await fetch('/auth/logout', {
+        method: 'POST',
+        headers: { 'X-TingYi': '1' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      })
+      if (res.status !== 204) throw Error()
+      location.replace('/')
+    } catch {
+      setSigningOut(false)
+      setPanelError('Could not sign out. Try again.')
+    }
+  }
   const section = useRef<HTMLDivElement>(null)
   const changePanel = (p: Panel) => {
     setPanel(p)
@@ -903,6 +920,16 @@ function App() {
                             'Bilingual text stays in this browser. Clearing site data removes your history.',
                           )}
                         </p>
+                        {s.config.github && (
+                          <div className="group">
+                            <button
+                              onClick={signOut}
+                              disabled={signingOut || locked || historyDisabled || s.pendingStop}
+                            >
+                              {t('Sign out')}
+                            </button>
+                          </div>
+                        )}
                       </section>
                     </>
                   )}

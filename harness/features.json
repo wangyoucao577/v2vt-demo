@@ -575,6 +575,10 @@
       {
         "level": "L0",
         "ref": "f32-offline-01"
+      },
+      {
+        "level": "L0",
+        "ref": "f32-github-login-01"
       }
     ]
   }
