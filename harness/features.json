@@ -579,6 +579,10 @@
       {
         "level": "L0",
         "ref": "f32-github-login-01"
+      },
+      {
+        "level": "L0",
+        "ref": "f32-prepare-worker-01"
       }
     ]
   }
