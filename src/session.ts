@@ -11,7 +11,7 @@ import {
   removeRecord,
   type Summary,
 } from './storage.ts'
-import { sdkModules } from './sdk.ts'
+import { sdkModules, webRtcProblem } from './sdk.ts'
 import { Transport, createRtc, within, type Stats } from './transport.ts'
 import { terminal, type Run } from '../worker/lifecycle.ts'
 import { preference, remember } from './i18n.ts'
@@ -316,6 +316,11 @@ export class Session {
     this.sdkCheck = 'Checking…'
     this.notify()
     try {
+      const issue = webRtcProblem()
+      if (issue) {
+        this.log(issue)
+        throw new Problem(issue)
+      }
       const { RTC } = await sdkModules()
       if (this.revision !== rev) return
       const client = createRtc(RTC)
@@ -327,7 +332,7 @@ export class Session {
       if (this.revision !== rev) return
       this.metrics.sdk = RTC.VERSION
       this.sdkCheck = 'RTC and RTM loaded'
-      if (this.error.startsWith('Loading SDKs · ')) this.error = ''
+      if (this.error.startsWith('Loading SDKs · ') || this.error.startsWith('WebRTC ')) this.error = ''
     } catch (e) {
       if (this.revision !== rev) return
       this.sdkCheck = 'SDK check · ' + safeError(e)
@@ -518,6 +523,15 @@ export class Session {
       this.error = 'This language pair is unavailable.'
       this.notify()
       return
+    }
+    if (mode !== 'mic') {
+      const issue = webRtcProblem()
+      if (issue) {
+        this.error = issue
+        this.log(issue)
+        this.notify()
+        return
+      }
     }
     const rev = ++this.revision
     const current = () => rev === this.revision && this.active

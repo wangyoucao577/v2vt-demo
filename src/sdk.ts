@@ -7,6 +7,22 @@ type RTM = typeof import('agora-rtm-sdk').default
 export type Modules = { RTC: RTC; RTM: RTM['RTM'] }
 const vendor = window as Window & { AgoraRTC?: RTC; AgoraRTM?: RTM }
 
+// The RTC SDK constructs a peer while evaluating the script, before its own
+// compatibility check. Probe the same operation without an offer, ICE or media.
+export function webRtcProblem() {
+  try {
+    const Peer =
+      window.RTCPeerConnection ??
+      (window as Window & { webkitRTCPeerConnection?: typeof RTCPeerConnection }).webkitRTCPeerConnection
+    if (typeof Peer !== 'function')
+      return 'WebRTC is unavailable (RTCPeerConnection). Try a Chrome Guest window or check browser policies.'
+    new Peer().close()
+    return ''
+  } catch {
+    return 'WebRTC could not create a connection. Check browser privacy settings and extensions.'
+  }
+}
+
 // Keep only known categories and source coordinates. SDK messages, stacks and URLs can contain IDs.
 function failure(stage: string, error: unknown, position = '') {
   const kind =
