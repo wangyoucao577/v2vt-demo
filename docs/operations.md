@@ -31,6 +31,12 @@ Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN`
 4. Cloudflare disables version settings on a Worker without versions. Confirm that the Worker has no routes, previews or versions. In a separate run choose only **Initialize an existing private zero-version Worker**. This activates a single module returning HTTP 403 on every request, with no bindings or assets. It leaves public access disabled and verifies the active version. The placeholder cannot serve the app or pass the app health check.
 5. If any check fails, inspect the Worker and versions before taking further action. An interrupted request may have succeeded. Never overwrite an existing version to retry. Confirm the production URL, preview URLs and custom routes are inactive before adding secrets under **Settings → Runtime variables and secrets → Production**. Keep the release switch off until all prerequisites are confirmed.
 
+## Check preview isolation before publishing
+
+- For each runtime secret select **Production** only, leave **Previews** unchecked and mark the value **Secret**. After saving, refresh and check the names and types in both **Production** and **Previews Base**. Never include values in a report.
+- Keep production bindings out of [Previews Base](https://developers.cloudflare.com/workers/previews/configuration/#secrets). New previews copy its secrets. Removing a base secret does not remove it from existing previews. Inspect any existing previews separately before proceeding. If a production credential was accessible to a preview, keep publication paused and have the owner revoke or rotate the affected credential.
+- Keep **Preview URLs** disabled. The protected release enables only the canonical production hostname. Verify that no custom routes expose an alternate entry point. Enable the production service only with owner approval. The automatic health check does not start a translation.
+
 ## Identity boundaries
 
 - The GitHub web flow uses a short-lived state cookie, PKCE and a fixed callback. The Worker uses the GitHub grant only to read the numeric user ID. It issues a 12-hour, host-only, HttpOnly session. **Sign out** in Settings clears the site's cookies. Local history remains in this browser. On a shared device, use a separate browser profile.
