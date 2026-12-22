@@ -6,11 +6,28 @@ type WorkerInfo = {
   subdomain?: { enabled?: boolean; previews_enabled?: boolean }
   references?: { domains?: unknown[] }
 }
+type Version = { id?: string; number?: number }
+type Deployment = { versions?: { version_id: string; percentage: number }[] }
 
 const name = 'tingyi'
+const denyModule = 'export default { fetch() { return new Response(null, { status: 403 }) } }'
+
+function requirePrivate(worker: WorkerInfo | null): asserts worker is WorkerInfo & { id: string } {
+  if (
+    typeof worker?.id !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(worker.id) ||
+    worker.name !== name ||
+    worker.subdomain?.enabled !== false ||
+    worker.subdomain.previews_enabled !== false ||
+    worker.references?.domains?.length
+  )
+    throw Error('Worker isolation unconfirmed')
+}
 
 export async function prepareWorker(env: NodeJS.ProcessEnv, request: RequestFn) {
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, SITE_HOST: host } = env
+  const mode = env.WORKER_PREPARATION
+  if (mode !== 'create' && mode !== 'initialize') throw Error('Select one preparation')
   if (
     env.GITHUB_ACTIONS !== 'true' ||
     env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
@@ -60,37 +77,59 @@ export async function prepareWorker(env: NodeJS.ProcessEnv, request: RequestFn) 
     host !== name + '.' + subdomain + '.workers.dev'
   )
     throw Error('Unexpected account subdomain')
-  if ((await call('/workers/' + name)) !== null) throw Error('Worker already exists')
-
-  // This collection accepts create-only POST. A concurrent creation causes a conflict.
-  const created = await call<WorkerInfo>('/workers', {
-    name,
-    subdomain: { enabled: false, previews_enabled: false },
-    observability: { enabled: false },
-    logpush: false,
-    tags: [],
-    tail_consumers: [],
-  })
-  if (typeof created?.id !== 'string' || !/^[a-f0-9]{32}$/.test(created.id) || created.name !== name)
-    throw Error('Missing Worker identity')
-  const path = '/workers/' + created.id
-  const saved = await call<WorkerInfo>(path)
-  if (
-    saved?.id !== created.id ||
-    saved.name !== name ||
-    saved.subdomain?.enabled !== false ||
-    saved.subdomain.previews_enabled !== false ||
-    saved.references?.domains?.length
-  )
-    throw Error('Worker isolation unconfirmed')
-  const versions = await call(path + '/versions')
+  let worker = await call<WorkerInfo>('/workers/' + name)
+  if (mode === 'create') {
+    if (worker !== null) throw Error('Worker already exists')
+    // A concurrent creation causes a conflict. Never replace an existing Worker.
+    worker = await call<WorkerInfo>('/workers', {
+      name,
+      subdomain: { enabled: false, previews_enabled: false },
+      observability: { enabled: false },
+      logpush: false,
+      tags: [],
+      tail_consumers: [],
+    })
+  }
+  requirePrivate(worker)
+  const id = worker.id
+  const path = '/workers/' + id
+  async function inspect() {
+    const saved = await call<WorkerInfo>(path)
+    requirePrivate(saved)
+    if (saved.id !== id) throw Error('Worker identity changed')
+    return call<Version[]>(path + '/versions')
+  }
+  const versions = await inspect()
   if (!Array.isArray(versions) || versions.length !== 0) throw Error('Expected no Worker versions')
+  if (mode === 'create') return
+
+  // Target the immutable ID. This endpoint creates a version without changing routes.
+  const first = await call<Version>(path + '/versions?deploy=true', {
+    compatibility_date: '2026-06-01',
+    main_module: 'deny.js',
+    modules: [
+      {
+        name: 'deny.js',
+        content_type: 'application/javascript+module',
+        content_base64: Buffer.from(denyModule).toString('base64'),
+      },
+    ],
+    bindings: [],
+  })
+  if (first?.number !== 1 || !first.id) throw Error('Unexpected initial version')
+  const after = await inspect()
+  if (!Array.isArray(after) || after.length !== 1 || after[0]?.id !== first.id)
+    throw Error('Initial version unconfirmed')
+  const history = await call<{ deployments: Deployment[] }>('/scripts/' + name + '/deployments')
+  const traffic = history?.deployments?.[0]?.versions
+  if (traffic?.length !== 1 || traffic[0].version_id !== first.id || traffic[0].percentage !== 100)
+    throw Error('Active version unconfirmed')
 }
 
 if (import.meta.main) {
   try {
     await prepareWorker(process.env, fetch)
-    console.log('Verified an empty Worker with workers.dev and preview URLs disabled.')
+    console.log('Verified private Worker preparation with workers.dev and preview URLs disabled.')
   } catch {
     // A failed read after POST may mean the Worker exists. Never retry or dump a response.
     console.error('Preparation not confirmed. Inspect the account, Worker and routing before retrying.')

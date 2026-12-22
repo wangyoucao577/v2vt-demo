@@ -9,7 +9,10 @@ on:
         description: Create an empty tingyi Worker with public access and previews disabled
         type: boolean
         default: false
-        required: true
+      initialize_worker:
+        description: Initialize an existing private zero-version Worker with only a 403 response
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -39,10 +42,10 @@ jobs:
       - run: npm run bundle
 
   prepare:
-    name: Prepare empty Worker
+    name: Prepare private Worker
     needs: verify
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.prepare_worker &&
+      github.event_name == 'workflow_dispatch' && inputs.prepare_worker != inputs.initialize_worker &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       github.run_attempt == 1 && vars.TINGYI_RELEASE != 'true'
@@ -72,9 +75,10 @@ jobs:
             headers:{Authorization:'Bearer '+ACTIONS_READ_TOKEN},redirect:'error'})
           if(!res.ok||(await res.json()).object.sha!==GITHUB_SHA)process.exit(1)
           NODE
-      - name: Create and inspect the empty Worker
+      - name: Perform the selected preparation and verify isolation
         run: node tools/prepare-worker.ts
         env:
+          WORKER_PREPARATION: ${{ inputs.initialize_worker && 'initialize' || 'create' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           SITE_HOST: ${{ vars.SITE_HOST }}

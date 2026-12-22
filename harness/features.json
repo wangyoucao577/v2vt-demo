@@ -587,6 +587,10 @@
       {
         "level": "L2",
         "ref": "f32-private-worker-01"
+      },
+      {
+        "level": "L0",
+        "ref": "f32-deny-worker-01"
       }
     ]
   }
