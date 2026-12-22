@@ -36,7 +36,9 @@ export async function checkSdkStartup(origin, assets, readAsset) {
       const path = url.pathname
       if (path.startsWith('/api/')) api.push(path)
       if (path === '/api/config')
-        return route.fulfill({ json: { github: true, enabled: true, pairs: [['en-US', 'zh-CN']] } })
+        return route.fulfill({
+          json: { github: true, configured: true, enabled: true, pairs: [['en-US', 'zh-CN']] },
+        })
       if (req.method() !== 'GET' || (path !== '/' && !assets.includes(path))) return route.abort()
       fetched.push(path)
       if (path === failOnce) {
@@ -88,6 +90,50 @@ export async function checkSdkStartup(origin, assets, readAsset) {
     assert.deepEqual(result, { client: 'function', mic: 0, blocked: [] })
     assert.deepEqual(api, ['/api/config'])
     for (const asset of assets.filter((path) => /\/agora/i.test(path))) await check(asset)
+
+    // Simulate browsers with intact transceiver APIs but a missing or unusable peer constructor.
+    for (const unavailable of ['missing', 'not-constructible', 'blocked']) {
+      fetched.length = 0
+      api.length = 0
+      await page.goto(origin)
+      await page.evaluate((mode) => {
+        window.savedPeer = window.RTCPeerConnection
+        window.savedLegacyPeer = window.webkitRTCPeerConnection
+        window.webkitRTCPeerConnection = undefined
+        window.RTCPeerConnection =
+          mode === 'missing'
+            ? undefined
+            : mode === 'not-constructible'
+              ? () => {}
+              : class {
+                  constructor() {
+                    throw new DOMException('private detail', 'NotAllowedError')
+                  }
+                }
+      }, unavailable)
+      const hint = unavailable === 'missing' ? /WebRTC is unavailable.*RTCPeerConnection/ : /WebRTC could not create/
+      await page.getByRole('button', { name: 'Start Translation', exact: true }).first().click()
+      assert.match(await page.locator('aside').innerText(), hint)
+      assert.equal(await page.locator('.record').count(), 0)
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      const checkButton = page.getByRole('button', { name: 'Check SDKs', exact: true })
+      await checkButton.click()
+      const dialog = page.getByRole('dialog')
+      const feedback = await dialog.getByRole('status').filter({ hasText: 'SDK check' }).innerText()
+      assert.match(feedback, hint)
+      assert.doesNotMatch(feedback, /private detail|TypeError/)
+      assert.equal(await page.evaluate(() => window.micRequests), 0)
+      assert.deepEqual(api, ['/api/config'])
+      assert.ok(!fetched.includes(rtcAsset) && !fetched.includes(rtmAsset))
+      await page.evaluate(() => {
+        window.RTCPeerConnection = window.savedPeer
+        window.webkitRTCPeerConnection = window.savedLegacyPeer
+      })
+      await checkButton.click()
+      await dialog.getByText('RTC and RTM loaded', { exact: true }).waitFor()
+      assert.equal(await page.locator('aside').count(), 0)
+      assert.equal(await page.evaluate(() => window.micRequests), 0)
+    }
 
     // A browser-side exception should identify the failed operation, never its raw message.
     for (const [stage, inject] of [

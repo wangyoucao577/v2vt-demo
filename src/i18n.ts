@@ -205,6 +205,10 @@ const zh: Record<string, string> = {
   'RTC log level': '设置 RTC 日志级别',
   'RTC log upload': '关闭 RTC 日志上传',
   'RTC browser check': 'RTC 浏览器兼容性检查',
+  'WebRTC is unavailable (RTCPeerConnection). Try a Chrome Guest window or check browser policies.':
+    '当前浏览器未提供 WebRTC 连接接口（RTCPeerConnection）。请用 Chrome 访客窗口测试，或检查浏览器策略。',
+  'WebRTC could not create a connection. Check browser privacy settings and extensions.':
+    '浏览器无法创建 WebRTC 连接。请检查浏览器隐私设置和扩展。',
   'Initialization failed': '初始化失败',
   'Reload the page or update your browser.': '请刷新页面或更新浏览器。',
   'Signing in to RTM': '登录字幕服务',
