@@ -570,7 +570,7 @@
     "gate": "自动化部署。",
     "min_evidence": "L2",
     "owner": "ai",
-    "status": "NOT VERIFIED",
+    "status": "READY FOR VERIFY",
     "evidence": [
       {
         "level": "L0",
@@ -599,6 +599,10 @@
       {
         "level": "L2",
         "ref": "f32-preview-isolation-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f32-production-01"
       }
     ]
   }
