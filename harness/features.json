@@ -313,6 +313,10 @@
       {
         "level": "L1",
         "ref": "f13-sdk-startup-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-rtc-browser-01"
       }
     ]
   },

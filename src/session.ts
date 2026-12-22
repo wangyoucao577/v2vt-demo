@@ -11,7 +11,8 @@ import {
   removeRecord,
   type Summary,
 } from './storage.ts'
-import { Transport, createRtc, sdkModules, within, type Stats } from './transport.ts'
+import { sdkModules } from './sdk.ts'
+import { Transport, createRtc, within, type Stats } from './transport.ts'
 import { terminal, type Run } from '../worker/lifecycle.ts'
 import { preference, remember } from './i18n.ts'
 

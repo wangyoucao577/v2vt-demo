@@ -2,55 +2,9 @@ import type { IAgoraRTCClient, ILocalAudioTrack } from 'agora-rtc-sdk-ng'
 import type { RTMClient, RTMEvents } from 'agora-rtm-sdk'
 import { Problem, type Ticket } from './api.ts'
 import { captionFrom, type Caption } from './core.ts'
+import type { Modules } from './sdk.ts'
 
 export type Stats = Record<string, string | number>
-
-// Retry only module downloads. Never replay a client constructor, sign-in or paid operation.
-async function loadModule<T>(name: 'RTC' | 'RTM', load: () => Promise<T>) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await within(load(), 15000, name + ' SDK')
-    } catch (error) {
-      if (!navigator.onLine) throw new Problem('Network offline')
-      if (error instanceof Problem) throw error
-      const network =
-        error instanceof TypeError &&
-        /dynamically imported module|importing a module script|loading a module|load failed|networkerror/i.test(
-          error.message,
-        )
-      if (!network) throw new Problem(name + ' SDK could not initialize. Reload the page.')
-      if (attempt) throw new Problem(name + ' SDK download failed. Check your network and reload the page.')
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    }
-  }
-}
-
-async function loadSdks() {
-  const [rtc, rtm] = await Promise.all([
-    loadModule('RTC', () => import('agora-rtc-sdk-ng')),
-    loadModule('RTM', () => import('agora-rtm-sdk')),
-  ])
-  const RTC = rtc.default
-  const RTM = rtm.default?.RTM
-  if (!RTC || typeof RTM !== 'function') throw new Problem('SDK compatibility check failed')
-  try {
-    RTC.setLogLevel(4)
-    RTC.disableLogUpload()
-    if (!RTC.checkSystemRequirements()) throw new Problem('SDK compatibility check failed')
-  } catch (error) {
-    if (error instanceof Problem) throw error
-    throw new Problem('RTC SDK could not initialize. Reload the page.')
-  }
-  return { RTC, RTM }
-}
-type Modules = Awaited<ReturnType<typeof loadSdks>>
-let loaded: Promise<Modules> | undefined
-export function sdkModules() {
-  return (loaded ??= loadSdks().catch((error) => {
-    loaded = undefined
-    throw error
-  }))
-}
 
 function initialize<T>(create: () => T): T {
   try {

@@ -131,12 +131,12 @@ const mockRoute = async (route) => {
   if (/\/assets\/agora-rtm-/.test(path))
     return route.fulfill({
       contentType: 'text/javascript',
-      body: rtm + ';export default api;export const a={default:api}',
+      body: '{' + rtm + ';window.AgoraRTM=api}',
     })
   if (/\/assets\/AgoraRTC_N-production-/.test(path))
     return route.fulfill({
       contentType: 'text/javascript',
-      body: rtc + ';export default api;export const A={default:api}',
+      body: '{' + rtc + ';window.AgoraRTC=api}',
     })
   return route.continue()
 }
