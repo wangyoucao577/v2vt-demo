@@ -8,6 +8,7 @@ import { checkDirectionPreference, checkLanguagePreference } from './preferences
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
 import { checkSettings } from './settings.mjs'
+import { checkStartupFailures } from './sdk-startup.mjs'
 import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
@@ -339,6 +340,7 @@ try {
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSettings(browser, url, mockRoute, screenshots)
   await checkLocalInput(browser, url, screenshots)
+  await checkStartupFailures(browser, url, mockRoute)
   assert.equal(events.length, 0)
   assert.deepEqual(errors, [])
   console.log(

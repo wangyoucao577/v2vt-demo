@@ -11,7 +11,7 @@ import {
   removeRecord,
   type Summary,
 } from './storage.ts'
-import { Transport, sdkModules, within, type Stats } from './transport.ts'
+import { Transport, createRtc, sdkModules, within, type Stats } from './transport.ts'
 import { terminal, type Run } from '../worker/lifecycle.ts'
 import { preference, remember } from './i18n.ts'
 
@@ -21,6 +21,7 @@ type Mode = 'mic' | 'link' | 'live'
 export class Session {
   config: Config = { configured: false, enabled: false, provider: false, pairs: defaultPairs }
   checked = ''
+  sdkCheck = ''
   phase = 'Ready'
   error = ''
   note = ''
@@ -309,14 +310,26 @@ export class Session {
     }
   }
   async checkSDK() {
+    if (this.sdkCheck === 'Checking…' || this.active || this.stopping) return
+    const rev = this.revision
+    this.sdkCheck = 'Checking…'
+    this.notify()
     try {
       const { RTC } = await sdkModules()
+      if (this.revision !== rev) return
+      const client = createRtc(RTC)
+      try {
+        await client.leave()
+      } finally {
+        client.removeAllListeners()
+      }
+      if (this.revision !== rev) return
       this.metrics.sdk = RTC.VERSION
-      const client = RTC.createClient({ mode: 'rtc', codec: 'vp8' })
-      await client.leave()
-      client.removeAllListeners()
+      this.sdkCheck = 'RTC and RTM loaded'
+      if (this.error.startsWith('Loading SDKs · ')) this.error = ''
     } catch (e) {
-      this.error = 'SDK check · ' + safeError(e)
+      if (this.revision !== rev) return
+      this.sdkCheck = 'SDK check · ' + safeError(e)
     }
     this.notify()
   }
@@ -508,6 +521,7 @@ export class Session {
     const rev = ++this.revision
     const current = () => rev === this.revision && this.active
     this.mode = mode
+    this.sdkCheck = ''
     this.note = this.error = ''
     this.active = true
     this.startTime = performance.now()
@@ -533,6 +547,15 @@ export class Session {
           await this.openMic(mic, '')
         } else throw e
       })
+      // Download while permission is pending. Capture failures immediately so a slow
+      // permission prompt cannot leave a rejected promise unhandled.
+      const loading =
+        mode === 'mic'
+          ? undefined
+          : sdkModules().then(
+              (modules) => ({ modules, elapsed: Math.round(performance.now() - this.startTime) }),
+              (error: unknown) => ({ error }),
+            )
       void this.screen()
       await opening
       if (!current()) return
@@ -540,10 +563,19 @@ export class Session {
       await this.list()
       if (!current()) return
       this.metrics.inputMs = Math.round(performance.now() - this.startTime)
-      if (mode === 'mic') {
+      if (!loading) {
         this.setPhase('Testing microphone')
         return
       }
+      this.setPhase('Loading SDKs')
+      const sdk = await loading
+      if (!current()) return
+      if ('error' in sdk) {
+        this.log(safeError(sdk.error))
+        throw sdk.error
+      }
+      this.metrics.sdk = sdk.modules.RTC.VERSION
+      this.metrics.sdkMs = sdk.elapsed
       let usingExisting = false
       let runId = id
       if (mode === 'live') {
@@ -641,7 +673,7 @@ export class Session {
         },
         () => void this.renew(),
       ))
-      await link.connect(ticket, mic.track!)
+      await link.connect(ticket, mic.track!, sdk.modules)
       if (!current()) return
       if (mode === 'link') {
         this.setPhase('RTC and RTM check')

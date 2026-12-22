@@ -4,15 +4,65 @@ import { Problem, type Ticket } from './api.ts'
 import { captionFrom, type Caption } from './core.ts'
 
 export type Stats = Record<string, string | number>
-export const sdkModules = async () => {
-  const [rtc, rtm] = await Promise.all([import('agora-rtc-sdk-ng'), import('agora-rtm-sdk')])
-  const RTC = rtc.default,
-    RTM = rtm.default.RTM
-  RTC.setLogLevel(4)
-  RTC.disableLogUpload()
-  if (!RTC.checkSystemRequirements() || typeof RTM !== 'function')
-    throw new Problem('SDK compatibility check failed')
+
+// Retry only module downloads. Never replay a client constructor, sign-in or paid operation.
+async function loadModule<T>(name: 'RTC' | 'RTM', load: () => Promise<T>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await within(load(), 15000, name + ' SDK')
+    } catch (error) {
+      if (!navigator.onLine) throw new Problem('Network offline')
+      if (error instanceof Problem) throw error
+      const network =
+        error instanceof TypeError &&
+        /dynamically imported module|importing a module script|loading a module|load failed|networkerror/i.test(
+          error.message,
+        )
+      if (!network) throw new Problem(name + ' SDK could not initialize. Reload the page.')
+      if (attempt) throw new Problem(name + ' SDK download failed. Check your network and reload the page.')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+  }
+}
+
+async function loadSdks() {
+  const [rtc, rtm] = await Promise.all([
+    loadModule('RTC', () => import('agora-rtc-sdk-ng')),
+    loadModule('RTM', () => import('agora-rtm-sdk')),
+  ])
+  const RTC = rtc.default
+  const RTM = rtm.default?.RTM
+  if (!RTC || typeof RTM !== 'function') throw new Problem('SDK compatibility check failed')
+  try {
+    RTC.setLogLevel(4)
+    RTC.disableLogUpload()
+    if (!RTC.checkSystemRequirements()) throw new Problem('SDK compatibility check failed')
+  } catch (error) {
+    if (error instanceof Problem) throw error
+    throw new Problem('RTC SDK could not initialize. Reload the page.')
+  }
   return { RTC, RTM }
+}
+type Modules = Awaited<ReturnType<typeof loadSdks>>
+let loaded: Promise<Modules> | undefined
+export function sdkModules() {
+  return (loaded ??= loadSdks().catch((error) => {
+    loaded = undefined
+    throw error
+  }))
+}
+
+function initialize<T>(create: () => T): T {
+  try {
+    return create()
+  } catch (error) {
+    const code = error instanceof TypeError ? 'TypeError' : 'Initialization failed'
+    throw new Problem(code + ' · Reload the page or update your browser.')
+  }
+}
+
+export function createRtc(RTC: Modules['RTC']) {
+  return initialize(() => RTC.createClient({ mode: 'rtc', codec: 'vp8' }))
 }
 export function within<T>(p: Promise<T>, ms: number, phase: string) {
   let timer: number
@@ -101,18 +151,15 @@ export class Transport {
   private state = (e: RTMEvents.LinkStateEvent) => {
     this.metrics.RTM = e.currentState
   }
-  async connect(t: Ticket, track: MediaStreamTrack) {
-    const begin = performance.now()
-    this.report('Loading SDKs')
-    const { RTC, RTM } = await sdkModules()
+  async connect(t: Ticket, track: MediaStreamTrack, { RTC, RTM }: Modules) {
     if (this.ended) return
     this.source = RTC
     const m = this.metrics
-    m.sdkMs = Math.round(performance.now() - begin)
     this.channel = t.channel
     this.stream = String(t.uid)
     this.agent = String(t.agent)
-    const rtc = (this.client = RTC.createClient({ mode: 'rtc', codec: 'vp8' }))
+    this.report('Initializing RTC')
+    const rtc = (this.client = createRtc(RTC))
     rtc.on('connection-state-change', (s) => {
       m.RTC = s
       if (s === 'RECONNECTING') this.count('reconnects')
@@ -120,7 +167,10 @@ export class Transport {
     rtc.on('token-privilege-will-expire', this.expires)
     rtc.on('token-privilege-did-expire', this.expires)
     rtc.on('network-quality', (q) => (m.uplinkQuality = q.uplinkNetworkQuality))
-    const rtm = (this.link = new RTM(t.appId, this.stream, { logUpload: false, logLevel: 'none' }))
+    this.report('Initializing RTM')
+    const rtm = (this.link = initialize(
+      () => new RTM(t.appId, this.stream, { logUpload: false, logLevel: 'none' }),
+    ))
     rtm.addEventListener('message', this.message)
     rtm.addEventListener('tokenPrivilegeWillExpire', this.expires)
     rtm.addEventListener('linkState', this.state)

@@ -897,18 +897,20 @@ function App() {
                             {t('Diagnostics')}
                           </button>
                         </div>
-                        {s.config.local && (
-                          <div className="group">
-                            <button disabled={locked} onClick={() => void s.checkSDK()}>
-                              {t('Check SDKs')}
+                        <div className="group">
+                          <button
+                            disabled={locked || s.sdkCheck === 'Checking…'}
+                            onClick={() => void s.checkSDK()}
+                          >
+                            {t('Check SDKs')}
+                          </button>
+                          {s.config.local && s.config.configured && (
+                            <button disabled={locked} onClick={() => begin('link')}>
+                              {t('Check RTC + RTM')}
                             </button>
-                            {s.config.configured && (
-                              <button disabled={locked} onClick={() => begin('link')}>
-                                {t('Check RTC + RTM')}
-                              </button>
-                            )}
-                          </div>
-                        )}
+                          )}
+                        </div>
+                        {s.sdkCheck && <p role="status">{txt(s.sdkCheck)}</p>}
                       </section>
                       <section>
                         <h3>{t('Privacy')}</h3>
