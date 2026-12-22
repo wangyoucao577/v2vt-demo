@@ -14,6 +14,8 @@ export async function checkSdkStartup(origin, assets, readAsset) {
     const page = await ctx.newPage()
     const api = []
     const fetched = new Set()
+    let failOnce = false
+    const rtmAsset = assets.find((s) => /\/agora-rtm-.+\.js$/.test(s))
     await ctx.routeWebSocket('**/*', (socket) => socket.close())
     await ctx.route('**/*', async (route) => {
       const req = route.request()
@@ -24,6 +26,10 @@ export async function checkSdkStartup(origin, assets, readAsset) {
       if (path === '/api/config')
         return route.fulfill({ json: { local: true, enabled: false, pairs: [['en-US', 'zh-CN']] } })
       if (req.method() !== 'GET' || (path !== '/' && !assets.includes(path))) return route.abort()
+      if (path === rtmAsset && failOnce) {
+        failOnce = false
+        return route.abort('connectionreset')
+      }
       const resource = await readAsset(path)
       fetched.add(path)
       return route.fulfill({
@@ -50,7 +56,6 @@ export async function checkSdkStartup(origin, assets, readAsset) {
     const policy = await page.evaluate(() => window.blocked)
     assert.equal(await page.locator('aside').count(), 0, 'SDK check failed: ' + policy.join(','))
     assert.match(rtcVersion[0] ?? '', /^\d+\.\d+\.\d+$/, 'RTC initialization failed: ' + policy.join(','))
-    const rtmAsset = assets.find((s) => /\/agora-rtm-.+\.js$/.test(s))
     assert.ok(rtmAsset && fetched.has(rtmAsset), 'Missing RTM SDK request')
     // Check the second constructor without signing in, joining a channel or publishing audio.
     const result = await page.evaluate(async (path) => {
@@ -61,6 +66,14 @@ export async function checkSdkStartup(origin, assets, readAsset) {
     }, rtmAsset)
     assert.deepEqual(result, { client: 'function', mic: 0, blocked: [] })
     assert.deepEqual(api, ['/api/config'])
+    failOnce = true
+    await page.reload()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Check SDKs', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('[data-stat=sdk],aside'))
+    assert.equal(failOnce, false)
+    const message = await page.locator('aside').allTextContents()
+    assert.equal(message.length, 0, 'One interrupted RTM request: ' + message.join(' '))
   } finally {
     await browser.close()
   }
