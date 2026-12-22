@@ -191,6 +191,17 @@ const zh: Record<string, string> = {
   'Checking local storage': '检查本地存储',
   'Preparing access': '正在鉴权',
   'Loading SDKs': '加载组件',
+  'Initializing RTC': '初始化音频组件 RTC',
+  'Initializing RTM': '初始化字幕组件 RTM',
+  'RTC and RTM loaded': '音频和字幕组件已加载',
+  'RTC SDK download failed. Check your network and reload the page.':
+    '音频组件 RTC 下载失败。请检查网络后刷新页面。',
+  'RTM SDK download failed. Check your network and reload the page.':
+    '字幕组件 RTM 下载失败。请检查网络后刷新页面。',
+  'RTC SDK could not initialize. Reload the page.': '音频组件 RTC 初始化失败。请刷新页面。',
+  'RTM SDK could not initialize. Reload the page.': '字幕组件 RTM 初始化失败。请刷新页面。',
+  'Initialization failed': '初始化失败',
+  'Reload the page or update your browser.': '请刷新页面或更新浏览器。',
   'Signing in to RTM': '登录字幕服务',
   'Subscribing to captions': '订阅字幕',
   'Joining RTC': '连接音频频道',

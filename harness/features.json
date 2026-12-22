@@ -304,11 +304,15 @@
     "gate": "一键开始同传。",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "READY FOR VERIFY",
+    "status": "NOT VERIFIED",
     "evidence": [
       {
         "level": "L3",
         "ref": "f13-start-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-sdk-startup-01"
       }
     ]
   },

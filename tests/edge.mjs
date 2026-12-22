@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readBuild, verifyRelease } from '../tools/release-checks.ts'
+import { checkSdkStartup } from './sdk-startup.mjs'
 
 test('packaged Worker isolates static access, health checks, and per-identity API state', async () => {
   const key = () => randomBytes(16).toString('hex')
@@ -238,5 +239,6 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   )
   assert.equal((await request('/api/status', session, { id })).status, 200)
   assert.equal((await request('/api/stop', session, { id, epoch: 1 })).status, 200)
+  await checkSdkStartup(base, build.assets, (path) => request(path, session))
   assert.equal(unexpected, 0)
 }
