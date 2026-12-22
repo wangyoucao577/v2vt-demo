@@ -583,6 +583,10 @@
       {
         "level": "L0",
         "ref": "f32-prepare-worker-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f32-private-worker-01"
       }
     ]
   }
