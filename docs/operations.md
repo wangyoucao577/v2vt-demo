@@ -23,12 +23,13 @@ The checked-in configuration contains no account identifiers, credentials, priva
 
 Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set its `SITE_HOST` variable to the protected Worker hostname without a scheme or path. Store neither Agora credential in GitHub. Scope the deployment API token to the required account and Worker operations. Deployment authority can alter code that reads Worker Secrets.
 
-## Prepare the empty Worker once
+## Prepare the private Worker once
 
 1. Confirm the account is on Workers Free and the account subdomain matches `SITE_HOST`. Set the two deployment secrets above in the main-only `production` environment. The [create operation](https://developers.cloudflare.com/api/resources/workers/subresources/beta/subresources/workers/methods/create/) accepts Workers Scripts Write for that account. Leave the repository variable `TINGYI_RELEASE` unset.
-2. As the personal repository owner, open **Actions → Verify and publish → Run workflow**. Select protected `main`, check **Create an empty tingyi Worker with public access and previews disabled**, and run it once. Check the result of **Prepare empty Worker**. A skipped job does not confirm creation.
-3. After Verify and a current-commit check, the job checks the account subdomain and the Worker name. It sends a single create-only request with the public subdomain and previews disabled. It checks the saved settings and requires an empty version list. It uploads no code, bindings or assets. PRs, pushes and reruns cannot trigger this step. Manual runs cannot execute the release job.
-4. If a check fails, inspect the Worker list before taking further action. An interrupted request may have created the Worker. Never overwrite an existing Worker to retry. Check that there are no public routes, previews or deployed versions before adding bindings. Keep the release switch off until all prerequisites are confirmed.
+2. As the personal repository owner, open **Actions → Verify and publish → Run workflow**. Select protected `main` and exactly one preparation option per run. Inspect **Prepare private Worker** after each run. A skipped job does not confirm preparation. PRs, pushes and reruns cannot trigger this job. Manual runs cannot execute the release job.
+3. For a new installation, select **Create an empty tingyi Worker**. After Verify and a current-commit check, the job checks the account subdomain and the Worker name. It sends a single create-only request with the public subdomain and previews disabled. It checks the saved settings and requires an empty version list. It uploads no code, bindings or assets.
+4. Cloudflare disables version settings on a Worker without versions. Confirm that the Worker has no routes, previews or versions. In a separate run choose only **Initialize an existing private zero-version Worker**. This activates a single module returning HTTP 403 on every request, with no bindings or assets. It leaves public access disabled and verifies the active version. The placeholder cannot serve the app or pass the app health check.
+5. If any check fails, inspect the Worker and versions before taking further action. An interrupted request may have succeeded. Never overwrite an existing version to retry. Confirm the production URL, preview URLs and custom routes are inactive before adding secrets under **Settings → Runtime variables and secrets → Production**. Keep the release switch off until all prerequisites are confirmed.
 
 ## Identity boundaries
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { prepareWorker } from '../tools/prepare-worker.ts'
 
 const env = {
+  WORKER_PREPARATION: 'create',
   GITHUB_ACTIONS: 'true',
   GITHUB_EVENT_NAME: 'workflow_dispatch',
   GITHUB_REF: 'refs/heads/main',
@@ -74,6 +75,8 @@ test('creates only empty metadata, then verifies the saved Worker by ID and chec
 
 test('rejects ordinary CI, non-owner dispatches, reruns and missing configuration before any call', async () => {
   for (const changes of [
+    { WORKER_PREPARATION: '' },
+    { WORKER_PREPARATION: 'deploy' },
     { GITHUB_ACTIONS: '' },
     { GITHUB_EVENT_NAME: 'pull_request' },
     { GITHUB_EVENT_NAME: 'push' },
@@ -88,6 +91,94 @@ test('rejects ordinary CI, non-owner dispatches, reruns and missing configuratio
     const api = fixture()
     await assert.rejects(api.run(changes))
     assert.deepEqual(api.calls, [])
+  }
+})
+
+const version = { id: 'initial', number: 1 }
+const historyPath = 'GET /scripts/tingyi/deployments'
+const uploadPath = 'POST ' + path + '/versions?deploy=true'
+const history = { deployments: [{ versions: [{ version_id: version.id, percentage: 100 }] }] }
+
+function initialization(before: Record<string, Response> = {}, after: Record<string, Response> = {}) {
+  const read = 'GET ' + path
+  const list = read + '/versions'
+  const start: Record<string, Response> = {
+    'GET /subdomain': ok({ subdomain: 'example' }),
+    'GET /workers/tingyi': ok(worker),
+    [read]: ok(worker),
+    [list]: ok([]),
+    [uploadPath]: ok(version),
+    ...before,
+  }
+  const finish: Record<string, Response> = {
+    [read]: ok(worker),
+    [list]: ok([version]),
+    [historyPath]: ok(history),
+    ...after,
+  }
+  const writes: string[] = []
+  const run = () =>
+    prepareWorker({ ...env, WORKER_PREPARATION: 'initialize' }, async (url, init) => {
+      const key = init.method + ' ' + url.slice(base.length)
+      const replies = writes.length ? finish : start
+      if (init.method !== 'GET') writes.push(String(init.body))
+      assert.ok(url.startsWith(base + '/'))
+      assert.equal(init.redirect, 'error')
+      assert.ok(replies[key], 'Unexpected operation')
+      return replies[key]
+    })
+  return { run, writes }
+}
+
+test('the first private version contains only an unconditional 403 handler and no bindings', async () => {
+  const api = initialization()
+  await api.run()
+  assert.equal(api.writes.length, 1)
+  const payload = JSON.parse(api.writes[0])
+  assert.deepEqual(Object.keys(payload).sort(), ['bindings', 'compatibility_date', 'main_module', 'modules'])
+  assert.deepEqual(payload.bindings, [])
+  assert.equal(payload.modules.length, 1)
+  const [module] = payload.modules
+  assert.equal(module.name, payload.main_module)
+  assert.equal(module.content_type, 'application/javascript+module')
+  const handler = (await import('data:text/javascript;base64,' + module.content_base64)).default
+  for (const method of ['GET', 'POST', 'OPTIONS']) {
+    const response = await handler.fetch(new Request('https://example.org/api/start', { method }))
+    assert.equal(response.status, 403)
+    assert.equal(await response.text(), '')
+  }
+})
+
+test('initialization never creates a missing Worker or writes to a public or nonempty one', async () => {
+  for (const [key, response] of [
+    ['GET /workers/tingyi', failure(404, 10007)],
+    ['GET /workers/tingyi', ok({ ...worker, subdomain: { enabled: true, previews_enabled: false } })],
+    ['GET ' + path, ok({ ...worker, subdomain: { enabled: false, previews_enabled: true } })],
+    ['GET ' + path, ok({ ...worker, references: { domains: [{}] } })],
+    ['GET ' + path, ok({ ...worker, id: 'c'.repeat(32) })],
+    ['GET ' + path + '/versions', ok([version])],
+    ['GET ' + path + '/versions', failure(403, 10007)],
+  ] as const) {
+    const api = initialization({ [key]: response })
+    await assert.rejects(api.run())
+    assert.deepEqual(api.writes, [])
+  }
+})
+
+test('an unverified activation fails without attempting a second write', async () => {
+  for (const api of [
+    initialization({ [uploadPath]: failure(409, 10040) }),
+    initialization({ [uploadPath]: ok({ ...version, number: 2 }) }),
+    initialization({}, { ['GET ' + path]: ok({ ...worker, subdomain: {} }) }),
+    initialization({}, { ['GET ' + path + '/versions']: ok([version, version]) }),
+    initialization({}, { [historyPath]: ok({ deployments: [] }) }),
+    initialization(
+      {},
+      { [historyPath]: ok({ deployments: [{ versions: [{ version_id: 'other', percentage: 100 }] }] }) },
+    ),
+  ]) {
+    await assert.rejects(api.run())
+    assert.equal(api.writes.length, 1)
   }
 })
 
