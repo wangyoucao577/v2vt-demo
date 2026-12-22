@@ -591,6 +591,14 @@
       {
         "level": "L0",
         "ref": "f32-deny-worker-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f32-internal-version-01"
+      },
+      {
+        "level": "L2",
+        "ref": "f32-preview-isolation-01"
       }
     ]
   }
