@@ -1,7 +1,7 @@
 import { Microphone } from './input.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
 import { defaultPairs, isPair, type Config } from './contract.ts'
-import { inputStatus, merge, warning, type Caption, type Row } from './core.ts'
+import { inputStatus, merge, missingTranslation, warning, type Caption, type Row } from './core.ts'
 import {
   Queue,
   saveSummary,
@@ -61,7 +61,7 @@ export class Session {
   private renewing = false
   private failedAt = 0
   private unlock?: () => void
-  private openGap = false
+  private gapNeeds?: 'caption' | 'translation'
   private summaryError?: number
   private lastWrite = 0
   private tab = new BroadcastChannel('tingyi-history')
@@ -388,10 +388,14 @@ export class Session {
     if (!this.active) return
     this.note = text
     this.log(text)
-    if (this.summary && this.mode === 'live' && !this.openGap) {
-      this.summary.gaps.push(Date.now())
-      this.openGap = true
-      void this.persist()
+    if (this.summary && this.mode === 'live') {
+      if (!this.gapNeeds) {
+        this.summary.gaps.push(Date.now())
+        this.gapNeeds = 'caption'
+        void this.persist()
+      }
+      // A change of warning or a quiet interval is not evidence that translation resumed.
+      if (text === missingTranslation) this.gapNeeds = 'translation'
     }
     this.notify()
   }
@@ -401,6 +405,23 @@ export class Session {
       status.startsWith('Audio context ')
       ? status
       : ''
+  }
+  private streamProblem(link: Transport, now: number) {
+    if (!navigator.onLine) return 'Network offline'
+    if (link.metrics.RTC === 'RECONNECTING') return 'RTC reconnecting'
+    if (
+      link.metrics.subscription === 'Active' &&
+      ['DISCONNECTED', 'CONNECTING', 'SUSPENDED'].includes(String(link.metrics.RTM))
+    )
+      return 'RTM reconnecting'
+    if (this.agent?.phase !== 'running') return ''
+    return warning(now, {
+      loudSince: this.loudSince,
+      received: link.lastMessage,
+      sent: link.lastSent,
+      original: link.lastOriginal,
+      translation: link.lastTranslation,
+    })
   }
   private accept(id: string, event: Caption) {
     const record = this.summary
@@ -421,9 +442,18 @@ export class Session {
         this.gap(problem || 'Network offline')
         return
       }
-      if (this.openGap) {
+      if (this.gapNeeds) {
+        const pending = this.transport && this.streamProblem(this.transport, performance.now())
+        if (pending) {
+          this.gap(pending)
+          return
+        }
+        if (action === 'conflict' || (this.gapNeeds === 'translation' && event.side !== 'translation')) {
+          this.notify()
+          return
+        }
         record.gaps.push(Date.now())
-        this.openGap = false
+        this.gapNeeds = undefined
         void this.persist()
       }
       if (event.side === 'translation') this.phase = 'Translating'
@@ -545,7 +575,7 @@ export class Session {
     this.metrics = {}
     this.agent = undefined
     this.loudSince = 0
-    this.openGap = false
+    this.gapNeeds = undefined
     this.heartbeatAt = 0
     this.failedAt = 0
     this.renewalAt = Infinity
@@ -625,7 +655,7 @@ export class Session {
           this.accumulated = record.elapsed ?? 0
           this.elapsed = this.accumulated
           if (record.gaps.length % 2 === 0) record.gaps.push(record.last ?? record.started)
-          this.openGap = true
+          this.gapNeeds = 'caption'
           if (!usingExisting) {
             record.segment = (record.segment ?? 0) + 1
             record.epoch = 1
@@ -763,13 +793,6 @@ export class Session {
     if (this.mode !== 'live' || !this.summary) return
     if (Date.now() - this.lastWrite > 4000) void this.persist()
     if (Date.now() >= this.renewalAt) void this.renew()
-    const w = warning(now, {
-      loudSince: this.loudSince,
-      received: link.lastMessage,
-      sent: link.lastSent,
-      original: link.lastOriginal,
-      translation: link.lastTranslation,
-    })
     const problem = this.inputProblem()
     if (problem) {
       this.failedAt ||= now
@@ -780,14 +803,8 @@ export class Session {
       }
     } else {
       this.failedAt = 0
-      if (!navigator.onLine) this.gap('Network offline')
-      else if (link.metrics.RTC === 'RECONNECTING') this.gap('RTC reconnecting')
-      else if (
-        link.metrics.subscription === 'Active' &&
-        ['DISCONNECTED', 'CONNECTING', 'SUSPENDED'].includes(String(link.metrics.RTM))
-      )
-        this.gap('RTM reconnecting')
-      else if (w && this.agent?.phase === 'running') this.gap(w)
+      const issue = this.streamProblem(link, now)
+      if (issue) this.gap(issue)
       else if (f.frames && !f.nonzero && now - this.startTime >= 8000)
         this.note = 'No input samples. Check the microphone.'
       else if (f.nonzero && this.note === 'No input samples. Check the microphone.') this.note = ''
@@ -884,7 +901,7 @@ export class Session {
       summary.elapsed = this.elapsed
       summary.interrupted = interrupt
       summary.stop = shouldStop ? 'pending' : 'Not started'
-      if (interrupt && !this.openGap) summary.gaps.push(Date.now())
+      if (interrupt && !this.gapNeeds) summary.gaps.push(Date.now())
       void this.persist()
     }
     if (link) {

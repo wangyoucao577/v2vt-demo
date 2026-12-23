@@ -8,6 +8,7 @@ import { checkDirectionPreference, checkLanguagePreference } from './preferences
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
 import { checkSettings } from './settings.mjs'
+import { checkGapRecovery } from './gap-recovery.mjs'
 import { checkStartupFailures } from './sdk-startup.mjs'
 import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
@@ -51,12 +52,13 @@ const api={RTM:class {
   async login(){}
   async renewToken(){}
   async subscribe(channel){
-    window.deliver=(n=4)=>{
-      const say=(id,original,text,final=true)=>this.listeners.message?.({
+    window.setLinkState=currentState=>this.listeners.linkState?.({currentState})
+    const say=window.sendCaption=(id,original,text,final=true)=>this.listeners.message?.({
         publisher:'1234',channelName:channel,message:JSON.stringify({
           object:original?'user.transcription':'user.translation',user_id:'12',stream_id:1,
           turn_id:id,text,final,language:original?'en-US':'zh-CN'
         })})
+    window.deliver=(n=4)=>{
       const data=[
         ['We had a simple question. How far can a bee fly on a single trip?','我们想弄清楚一个简单的问题。蜜蜂一次能飞多远？'],
         ['We put a tiny tag on each bee and followed it from the hive to the orchard.','我们给每只蜜蜂贴上标签，跟着它从蜂巢一路飞到果园。'],
@@ -68,9 +70,9 @@ const api={RTM:class {
       }
       return Array.from({length:n},(_,i)=>data[i%data.length])
     }
-    this.listeners.linkState?.({currentState:'CONNECTED'})
+    window.setLinkState('CONNECTED')
   }
-  async logout(){window.deliver=undefined}
+  async logout(){window.deliver=window.sendCaption=window.setLinkState=undefined}
 }}`
 
 const mockRoute = async (route) => {
@@ -341,6 +343,7 @@ try {
   await checkSettings(browser, url, mockRoute, screenshots)
   await checkLocalInput(browser, url, screenshots)
   await checkStartupFailures(browser, url, mockRoute)
+  await checkGapRecovery(browser, url, mockRoute)
   assert.equal(events.length, 0)
   assert.deepEqual(errors, [])
   console.log(
