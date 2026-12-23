@@ -140,13 +140,14 @@ export type Evidence = {
   original: number
   translation: number
 }
+export const missingTranslation = 'Original received but no translation'
 export function warning(now: number, e: Evidence) {
   if (!e.loudSince) return ''
   if (now - Math.max(e.loudSince, e.sent) >= 4000) return 'Sound detected but upload stalled'
   if (now - Math.max(e.loudSince, e.received) >= 8000)
     return 'Audio is uploading but no captions are arriving'
   if (e.original > e.translation && now - Math.max(e.loudSince, e.translation) >= 8000)
-    return 'Original received but no translation'
+    return missingTranslation
   return ''
 }
 export const limit = { bytes: 2 * 1024 * 1024, ms: 10 * 60 * 1000 }
