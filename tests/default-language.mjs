@@ -86,6 +86,7 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         display: await visible('.toggle'),
         original: await page.getByLabel('Original', { exact: true }).isChecked(),
         translation: await page.getByLabel('Translation', { exact: true }).isChecked(),
+        textSize: await page.getByLabel('Text size').locator('option:checked').textContent(),
         direction: await visible('.lang span'),
         source: await page.getByLabel('Source language').inputValue(),
         target: await page.getByLabel('Target language').inputValue(),
@@ -120,6 +121,7 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         display: ['Original', 'Translation'],
         original: true,
         translation: true,
+        textSize: 'Small',
         direction: ['English (US)', 'Chinese (Simplified)'],
         source: 'en-US',
         target: 'zh-CN',
@@ -131,10 +133,13 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
       })
       if (!isMobile) {
         const original = page.getByLabel('Original', { exact: true })
+        const size = page.getByLabel('Text size')
         await original.uncheck()
+        await size.selectOption({ label: 'Standard' })
         await page.reload()
         await page.getByText('Allow microphone access when prompted.', { exact: true }).waitFor()
         assert.equal(await original.isChecked(), false)
+        assert.equal(await size.locator('option:checked').textContent(), 'Standard')
         assert.equal(await page.getByLabel('Translation', { exact: true }).isChecked(), true)
       }
       assert.deepEqual(unexpected, [])
