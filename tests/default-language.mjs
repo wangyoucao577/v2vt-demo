@@ -84,6 +84,8 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         controls: await visible('.empty button, .actions button'),
         status: await visible('.status'),
         display: await visible('.toggle'),
+        original: await page.getByLabel('Original', { exact: true }).isChecked(),
+        translation: await page.getByLabel('Translation', { exact: true }).isChecked(),
         direction: await visible('.lang span'),
         source: await page.getByLabel('Source language').inputValue(),
         target: await page.getByLabel('Target language').inputValue(),
@@ -116,6 +118,8 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         controls: ['Test microphone', 'Start Translation'],
         status: ['Microphone off'],
         display: ['Original', 'Translation'],
+        original: true,
+        translation: true,
         direction: ['English (US)', 'Chinese (Simplified)'],
         source: 'en-US',
         target: 'zh-CN',
@@ -125,6 +129,14 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         language: 'en-US',
         label: ['English'],
       })
+      if (!isMobile) {
+        const original = page.getByLabel('Original', { exact: true })
+        await original.uncheck()
+        await page.reload()
+        await page.getByText('Allow microphone access when prompted.', { exact: true }).waitFor()
+        assert.equal(await original.isChecked(), false)
+        assert.equal(await page.getByLabel('Translation', { exact: true }).isChecked(), true)
+      }
       assert.deepEqual(unexpected, [])
       console.log(name, 'first visit checked')
     } catch (error) {
