@@ -133,6 +133,7 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   const pub = await exportJWK(keys.publicKey)
   const issuer = 'https://token.actions.githubusercontent.com'
   const signing = randomBytes(32).toString('hex')
+  let account = { id: 42 }
   let unexpected = 0
   await mf.setOptions({
     ...options,
@@ -140,6 +141,7 @@ async function githubChecks(mf, options, base, build, accessJwt) {
       ...options.bindings,
       AUTH_MODE: 'github',
       OWNER_GITHUB_ID: '42',
+      ALLOWED_GITHUB_USERS: 'example-user, another-user',
       DEPLOY_REPO_ID: '999',
       SESSION_SECRET: randomBytes(32).toString('hex'),
       OAUTH_CLIENT_ID: 'fixture',
@@ -152,7 +154,7 @@ async function githubChecks(mf, options, base, build, accessJwt) {
       if (req.url === 'https://github.com/login/oauth/access_token' && req.method === 'POST')
         return LocalResponse.json({ access_token: 'fixture', scope: '' })
       if (req.url === 'https://api.github.com/user' && req.headers.get('Authorization') === 'Bearer fixture')
-        return LocalResponse.json({ id: 42 })
+        return LocalResponse.json(account)
       unexpected++
       return new LocalResponse(null, { status: 503 })
     },
@@ -169,15 +171,23 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   assert.ok((await start.text()).includes('Sign in with GitHub'))
   assert.equal((await request('/', { 'Cf-Access-Jwt-Assertion': accessJwt })).status, 401)
   assert.equal((await request('/api/config', { 'X-Local-Guard': 'unused' }, {})).status, 401)
-  const flow = await request('/auth/login')
-  assert.equal(flow.status, 302)
-  const state = new URL(flow.headers.get('location')).searchParams.get('state')
-  const res = await request('/auth/callback?code=fixture&state=' + state, {
-    Cookie: flow.headers.get('set-cookie').split(';')[0],
-  })
-  assert.equal(res.status, 303)
-  const raw = res.headers.getSetCookie().find((s) => s.startsWith('__Host-tingyi='))
-  const session = { Cookie: raw.split(';')[0] }
+  const signIn = async (profile) => {
+    account = profile
+    const flow = await request('/auth/login')
+    assert.equal(flow.status, 302)
+    const state = new URL(flow.headers.get('location')).searchParams.get('state')
+    const res = await request('/auth/callback?code=fixture&state=' + state, {
+      Cookie: flow.headers.get('set-cookie').split(';')[0],
+    })
+    assert.equal(res.status, 303)
+    const raw = res.headers.getSetCookie().find((s) => s.startsWith('__Host-tingyi='))
+    return { Cookie: raw.split(';')[0] }
+  }
+  const session = await signIn({ id: 42 })
+  const member = await signIn({ id: 23, login: 'Example-User' })
+  const other = await signIn({ id: 24, login: 'another-user' })
+  assert.equal((await request('/', member)).status, 200)
+  assert.ok((await (await request('/api/config', member, {})).json()).github)
   assert.equal((await request('/', session)).status, 200)
   assert.ok((await (await request('/api/config', session, {})).json()).github)
   assert.equal(
@@ -224,7 +234,22 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   const spec = { id, source: 'en-US', target: 'zh-CN' }
   assert.equal((await request('/api/prepare', probe, spec)).status, 403)
   assert.equal((await request('/api/start', probe, { id, epoch: 1 })).status, 403)
-  assert.equal((await request('/api/prepare', session, spec)).status, 200)
+  const prepare = async (headers) => {
+    const response = await request('/api/prepare', headers, spec)
+    assert.equal(response.status, 200)
+    return (await response.json()).channel
+  }
+  const first = await prepare(session)
+  assert.equal((await request('/api/status', member, { id })).status, 404)
+  const second = await prepare(member)
+  assert.equal(await prepare(member), second)
+  assert.equal((await request('/api/status', other, { id })).status, 404)
+  const third = await prepare(other)
+  assert.equal(new Set([first, second, third]).size, 3)
+  assert.equal((await request('/api/stop', member, { id, epoch: 1 })).status, 200)
+  assert.equal(await prepare(session), first)
+  assert.equal(await prepare(other), third)
+  assert.equal((await request('/api/stop', other, { id, epoch: 1 })).status, 200)
   const testJwt = await new SignJWT({})
     .setSubject('test')
     .setIssuedAt()

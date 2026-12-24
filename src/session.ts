@@ -843,7 +843,7 @@ export class Session {
       } catch (e) {
         if (rev === this.revision) {
           this.notice(e instanceof Problem ? e.message : 'Control connection lost')
-          if (e instanceof Problem && /Another tab|sign-in/.test(e.message)) void this.stop(true)
+          if (e instanceof Problem && /Another tab|Access denied|sign-in/.test(e.message)) void this.stop(true)
         }
       } finally {
         this.processing = false

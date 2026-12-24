@@ -1,6 +1,6 @@
 # TingYi
 
-TingYi translates nearby speech into live captions in a desktop or mobile browser. It is intended for a single owner. Open the tool, choose the source and target languages, then select **Start Translation**. The default direction is English (US) to Simplified Chinese. The interface starts in English and can switch to Simplified Chinese independently of the caption languages.
+TingYi translates nearby speech into live captions in a desktop or mobile browser. Access defaults to the owner, who can also allow specific GitHub users. Open the tool, choose the source and target languages, then select **Start Translation**. The default direction is English (US) to Simplified Chinese. The interface starts in English and can switch to Simplified Chinese independently of the caption languages.
 
 ## Try it locally
 
@@ -25,6 +25,6 @@ Keep the page visible on mobile. The operating system can suspend input or relea
 - `npm run bundle` checks Worker packaging without publishing.
 - `npm run test:browser` runs a local synthetic input check against the running loopback server.
 
-The development server is only for loopback use. Never expose it through a tunnel. Production can use a single-owner GitHub login on Workers Free without a Zero Trust subscription. The Worker protects the app, static assets and APIs. See [Operations](docs/operations.md) for registration, private bindings and release setup. The translation provider bills separately.
+The development server is only for loopback use. Never expose it through a tunnel. Production can use GitHub login on Workers Free without a Zero Trust subscription. The Worker protects the app, static assets and APIs. See [Operations](docs/operations.md) for registration, private bindings and release setup. All authorized users share the same translation service bill. History stays in the browser profile, so use separate profiles on shared devices.
 
 See [Architecture and behavior](docs/architecture.md) and [Validation](docs/validation.md).

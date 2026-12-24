@@ -361,6 +361,10 @@
       {
         "level": "L3",
         "ref": "f15-parallel-01"
+      },
+      {
+        "level": "L0",
+        "ref": "f15-github-members-01"
       }
     ]
   },
