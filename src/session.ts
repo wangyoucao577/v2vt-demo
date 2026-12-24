@@ -1,7 +1,16 @@
 import { Microphone } from './input.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
 import { defaultPairs, isPair, type Config } from './contract.ts'
-import { inputStatus, merge, missingTranslation, warning, type Caption, type Row } from './core.ts'
+import {
+  inputStatus,
+  merge,
+  missingCaptions,
+  missingTranslation,
+  stalledUpload,
+  warning,
+  type Caption,
+  type Row,
+} from './core.ts'
 import {
   Queue,
   saveSummary,
@@ -31,6 +40,7 @@ export class Session {
   device = preference('device')
   devices: MediaDeviceInfo[] = []
   metrics: Stats = {}
+  firstNoCaptions?: { time: number; source: string; target: string; stats: Stats }
   input = new Microphone()
   transport?: Transport
   summary?: Summary
@@ -52,10 +62,10 @@ export class Session {
   private pending?: Microphone
   private watch?: number
   private loudSince = 0
+  private lastSound = 0
   private agent?: Run
   private heartbeatAt = 0
   private wakeLock?: WakeLockSentinel
-  private lastSound = 0
   private processing = false
   private renewalAt = Infinity
   private renewing = false
@@ -386,6 +396,17 @@ export class Session {
   }
   private gap(text: string) {
     if (!this.active) return
+    // Stopping the session replaces the current link states with Closed / Logged out.
+    if (text === missingCaptions && !this.firstNoCaptions && this.transport) {
+      const { RTC, RTM, subscription, publication, bps, bytes, packets, messages, invalid, filtered } =
+        this.transport.metrics
+      this.firstNoCaptions = {
+        time: Date.now(),
+        source: this.source,
+        target: this.target,
+        stats: { RTC, RTM, subscription, publication, bps, bytes, packets, messages, invalid, filtered },
+      }
+    }
     this.note = text
     this.log(text)
     if (this.summary && this.mode === 'live') {
@@ -511,6 +532,7 @@ export class Session {
       if (this.revision !== rev) return
       this.input.close()
       this.input = next
+      this.lastSound = this.loudSince = 0
       this.device = next.deviceId
       this.note = ''
       this.error = ''
@@ -573,8 +595,9 @@ export class Session {
     this.elapsed = 0
     this.accumulated = 0
     this.metrics = {}
+    this.firstNoCaptions = undefined
     this.agent = undefined
-    this.loudSince = 0
+    this.lastSound = this.loudSince = 0
     this.gapNeeds = undefined
     this.heartbeatAt = 0
     this.failedAt = 0
@@ -769,15 +792,14 @@ export class Session {
     const now = performance.now()
     this.elapsed = this.accumulated + (now - this.startTime) / 1000
     const f = this.input.facts
-    if (f.frames) {
-      const signal = inputStatus(f, now)
-      if (signal === 'Sound detected') {
-        this.loudSince ||= now
-        this.lastSound = now
-      }
-      if (now - this.lastSound > 1800) this.loudSince = 0
-      if (this.inputProblem()) this.gap(signal)
+    // Time spent waiting for access or connecting cannot be a caption outage.
+    if (now - this.lastSound > 1800) this.loudSince = 0
+    if (this.agent?.phase === 'running' && inputStatus(f, now) === 'Sound detected') {
+      this.loudSince ||= now
+      this.lastSound = now
     }
+    const problem = this.inputProblem()
+    if (f.frames && problem) this.gap(problem)
     this.notify()
     if (
       this.store.overLimit() ||
@@ -793,10 +815,9 @@ export class Session {
     if (this.mode !== 'live' || !this.summary) return
     if (Date.now() - this.lastWrite > 4000) void this.persist()
     if (Date.now() >= this.renewalAt) void this.renew()
-    const problem = this.inputProblem()
     if (problem) {
       this.failedAt ||= now
-      this.gap(problem)
+      if (!f.frames) this.gap(problem)
       if (now - this.failedAt > 15000 && this.agent) {
         void this.stop(true)
         return
@@ -805,7 +826,11 @@ export class Session {
       this.failedAt = 0
       const issue = this.streamProblem(link, now)
       if (issue) this.gap(issue)
-      else if (f.frames && !f.nonzero && now - this.startTime >= 8000)
+      // Silence clears a stale live notice, but only a valid caption can close the recorded gap.
+      else if (!this.loudSince && [missingCaptions, missingTranslation, stalledUpload].includes(this.note)) {
+        this.note = ''
+        this.notify()
+      } else if (f.frames && !f.nonzero && now - this.startTime >= 8000)
         this.note = 'No input samples. Check the microphone.'
       else if (f.nonzero && this.note === 'No input samples. Check the microphone.') this.note = ''
     }

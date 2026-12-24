@@ -7,6 +7,21 @@ test('diagnostic export drops opaque text even inside known fields', () => {
   Object.assign(globalThis, { __VERSION__: 'test' })
   const input = {
     phase: 'private-phase',
+    firstNoCaptions: {
+      time: 10000,
+      source: 'en-US',
+      target: 'private-language',
+      stats: {
+        RTC: 'CONNECTED',
+        RTM: 'private-reason',
+        subscription: 'Active',
+        messages: 0,
+        bytes: 5000,
+        uid: 87654321,
+        channel: 'private-channel',
+        agent: 'private-agent',
+      },
+    },
     stats: {
       uid: 87654321,
       channel: 'private-channel',
@@ -33,6 +48,11 @@ test('diagnostic export drops opaque text even inside known fields', () => {
   assert.ok(!raw.includes('private-') && !raw.includes('87654321'))
   const data = JSON.parse(raw)
   assert.equal(data.phase, 'Unknown')
+  assert.deepEqual(data.firstNoCaptions, {
+    at: new Date(10000).toISOString(),
+    source: 'en-US',
+    stats: { RTC: 'CONNECTED', subscription: 'Active', messages: 0, bytes: 5000 },
+  })
   assert.deepEqual(
     data.events.map((event: { state: string }) => event.state),
     ['Listening'],

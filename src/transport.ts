@@ -165,7 +165,6 @@ export class Transport {
     this.active = true
     m.publication = 'Published'
     m.publishMs = Math.round(performance.now() - pub)
-    this.lastSent = performance.now()
   }
   async renew(t: Ticket) {
     if (this.ended || !this.link || !this.client || this.channel !== t.channel) return
