@@ -35,17 +35,17 @@ export async function checkGapRecovery(browser, url, mockRoute) {
     assert.ok(elapsed >= 8000 && elapsed < 10000, 'Caption timeout must start at readiness')
     await page.evaluate(() => (window.volume.gain.value = 0))
     await noCaptions.waitFor({ state: 'hidden', timeout: 5000 })
-    assert.equal(await page.locator('[data-stat=gaps]').textContent(), '1')
+    assert.equal(await page.locator('[data-stat=gaps]').textContent(), '0')
     const gaps = page.locator('.reader .gap')
-    const open = gaps.filter({ hasText: '…' })
+    const alert = page.getByRole('alert')
     await page.evaluate(() => {
       window.sendCaption(1, false, 'first')
       window.volume.gain.value = 1
       window.revisions = 0
       window.feed = setInterval(() => window.sendCaption(2, true, String(++window.revisions), false), 200)
     })
-    await gaps.first().waitFor()
-    assert.equal(await open.count(), 0)
+    await page.getByText('first', { exact: true }).waitFor()
+    assert.equal(await gaps.count(), 0)
     await page.locator('aside').filter({ hasText: 'Original received but no translation' }).waitFor()
     const initial = await page.evaluate(() => window.revisions)
     await page.waitForFunction((n) => window.revisions >= n + 8, initial)
@@ -57,23 +57,57 @@ export async function checkGapRecovery(browser, url, mockRoute) {
       window.sendCaption(2, true, 'continued')
     })
     await page.locator('[data-side=original]').filter({ hasText: 'continued' }).waitFor()
-    assert.equal(await gaps.count(), 2)
-    assert.equal(await open.count(), 1)
+    assert.equal(await gaps.count(), 0)
+    assert.match(await alert.innerText(), /Original received but no translation/)
     await page.evaluate(() => window.sendCaption(2, false, 'recovered'))
-    await open.waitFor({ state: 'hidden' })
+    await alert.waitFor({ state: 'hidden' })
+    assert.equal(await gaps.count(), 0)
 
-    // A separate interruption must still be recorded. In-flight updates cannot end a reconnect.
+    // An in-flight caption cannot close a disconnect. Recovery needs no new caption.
     await page.evaluate(() => window.setLinkState('SUSPENDED'))
-    await page.locator('aside').filter({ hasText: 'RTM reconnecting' }).waitFor()
+    await alert.filter({ hasText: 'RTM captions disconnected' }).waitFor()
     await page.evaluate(() => window.sendCaption(3, false, 'in flight', false))
     await page.getByText('in flight', { exact: true }).waitFor()
-    assert.equal(await gaps.count(), 3)
-    assert.equal(await open.count(), 1)
+    assert.equal(await gaps.count(), 0)
+    assert.match(await alert.innerText(), /RTM captions disconnected/)
+    await page.evaluate(() => window.setLinkState('CONNECTED'))
+    await alert.waitFor({ state: 'hidden' })
+    await gaps.filter({ hasText: 'RTM captions disconnected' }).waitFor()
+    await page.evaluate(() => window.setRtcState('RECONNECTING'))
+    await alert.filter({ hasText: 'RTC audio disconnected' }).waitFor()
+    await page.evaluate(() => window.setRtcState('CONNECTED'))
+    await gaps.filter({ hasText: 'RTC audio disconnected' }).waitFor()
+
+    await page.evaluate(() => {
+      window.setRtcState('DISCONNECTED')
+      window.setLinkState('FAILED')
+    })
+    await alert.filter({ hasText: 'RTC audio and RTM captions disconnected' }).waitFor()
+    await page.evaluate(() => window.setRtcState('CONNECTED'))
+    await alert.filter({ hasText: 'RTM captions disconnected' }).waitFor()
+    assert.equal(await gaps.count(), 2)
+    await page.evaluate(() => window.setLinkState('CONNECTED'))
+    await gaps.filter({ hasText: 'RTC audio and RTM captions disconnected' }).waitFor()
+
+    // Only the isolated fixture is offline. No host network settings are changed.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+      window.dispatchEvent(new Event('offline'))
+      window.setLinkState('DISCONNECTED')
+    })
+    await alert.filter({ hasText: 'Network offline' }).waitFor()
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+      window.dispatchEvent(new Event('online'))
+    })
+    await alert.filter({ hasText: 'RTM captions disconnected' }).waitFor()
     await page.evaluate(() => {
       window.setLinkState('CONNECTED')
       window.sendCaption(3, false, 'back')
     })
-    await open.waitFor({ state: 'hidden' })
+    await alert.waitFor({ state: 'hidden' })
+    await gaps.filter({ hasText: 'Network offline' }).waitFor()
+    assert.equal(await gaps.count(), 4)
     await page.getByRole('button', { name: 'Stop Translation', exact: true }).first().click()
     await page.getByRole('button', { name: 'Start Translation', exact: true }).first().waitFor()
     // The diagnostic at the first warning must survive later captions and logout.
@@ -92,8 +126,14 @@ export async function checkGapRecovery(browser, url, mockRoute) {
     assert.deepEqual([first.source, first.target], ['en-US', 'zh-CN'])
     await page.reload()
     await page.locator('[data-side=translation]').filter({ hasText: 'back' }).waitFor()
-    assert.equal(await gaps.count(), 3)
-    assert.equal(await open.count(), 0)
+    assert.equal(await gaps.count(), 4)
+    assert.equal(await gaps.filter({ hasText: /Possible gap|…/ }).count(), 0)
+    await page.getByLabel('Interface language').first().selectOption('zh-CN')
+    await gaps.filter({ hasText: '网络已断开' }).waitFor()
+    assert.deepEqual(
+      (await gaps.allTextContents()).map((line) => line.split(' · ')[0]),
+      ['RTM 字幕连接中断', 'RTC 音频连接中断', 'RTC 音频与 RTM 字幕连接均中断', '网络已断开'],
+    )
   } finally {
     await page.close()
   }

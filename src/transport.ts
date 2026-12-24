@@ -59,6 +59,7 @@ export class Transport {
     private accept: (event: Caption) => void,
     report: (s: string) => void,
     private expires: () => void = () => {},
+    private connectionChanged: () => void = () => {},
   ) {
     this.report = report
   }
@@ -104,6 +105,7 @@ export class Transport {
   }
   private state = (e: RTMEvents.LinkStateEvent) => {
     this.metrics.RTM = e.currentState
+    this.connectionChanged()
   }
   async connect(t: Ticket, track: MediaStreamTrack, { RTC, RTM }: Modules) {
     if (this.ended) return
@@ -117,6 +119,7 @@ export class Transport {
     rtc.on('connection-state-change', (s) => {
       m.RTC = s
       if (s === 'RECONNECTING') this.count('reconnects')
+      this.connectionChanged()
     })
     rtc.on('token-privilege-will-expire', this.expires)
     rtc.on('token-privilege-did-expire', this.expires)
@@ -139,7 +142,7 @@ export class Transport {
     )
     if (this.ended) return
     m.loginMs = Math.round(performance.now() - login)
-    m.RTM = 'Connected'
+    m.RTM = 'CONNECTED'
     this.report('Subscribing to captions')
     const sub = performance.now()
     await within(rtm.subscribe(t.channel), 10000, 'RTM subscription')
@@ -157,6 +160,7 @@ export class Transport {
     )
     if (this.ended) return
     m.joinMs = Math.round(performance.now() - join)
+    m.RTC = rtc.connectionState
     this.report('Publishing microphone')
     const pub = performance.now()
     this.local = RTC.createCustomAudioTrack({ mediaStreamTrack: track, encoderConfig: 'speech_standard' })

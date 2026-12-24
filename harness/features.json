@@ -56,11 +56,15 @@
     "gate": "5 秒内给出具体提示，恢复后 15 秒内继续产生字幕，已有记录不丢失，同一次启动不重复创建 Agent，不影响其他独立任务",
     "min_evidence": "L3",
     "owner": "ai",
-    "status": "READY FOR VERIFY",
+    "status": "NOT VERIFIED",
     "evidence": [
       {
         "level": "L3",
         "ref": "e5-network-01"
+      },
+      {
+        "level": "L1",
+        "ref": "e5-connection-warnings-01"
       }
     ]
   },

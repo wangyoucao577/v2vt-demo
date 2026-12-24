@@ -2,6 +2,7 @@ import React, { memo, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { clock, locale } from './i18n.ts'
+import { gapLabel, type GapKind } from './connections.ts'
 import type { Summary } from './storage.ts'
 import type { Row } from './core.ts'
 
@@ -59,13 +60,13 @@ const CaptionLine = memo(function CaptionLine({
     </article>
   )
 })
-function Gap({ at, until }: { at: number; until?: number }) {
+function Gap({ kind, at, until }: { kind?: GapKind; at: number; until?: number }) {
   const { t } = useTranslation()
   const format = (time: number) => new Date(time).toLocaleTimeString(locale())
   return (
-    <div className="gap">
-      <TriangleAlert size={16} />
-      {t('Possible gap')} · {format(at)} – {until ? format(until) : '…'}
+    <div className={kind === 'resume' ? 'gap session-break' : 'gap'}>
+      {kind !== 'resume' && <TriangleAlert size={16} />}
+      {t(gapLabel(kind))} · {format(at)} – {until ? format(until) : '…'}
     </div>
   )
 }
@@ -96,7 +97,7 @@ export function Reader({
     userScroll.current = performance.now() + 1200
   }
   const gapCount = record?.gaps.length ?? 0
-  const visible = list.length > 0 && (original || translation)
+  const visible = (list.length > 0 || gapCount >= 2 || (!live && gapCount > 0)) && (original || translation)
   useLayoutEffect(() => {
     const el = view.current
     if (!el || !live || !follow || !visible) return
@@ -141,7 +142,12 @@ export function Reader({
   function gaps(before: number) {
     if (!record) return
     while (gi < record.gaps.length && record.gaps[gi] <= before) {
-      blocks.push(<Gap key={'gap' + gi} at={record.gaps[gi]} until={record.gaps[gi + 1]} />)
+      const until = record.gaps[gi + 1]
+      // Show an active outage once in the live alert, then retain its interval in the transcript.
+      if (until !== undefined || !live)
+        blocks.push(
+          <Gap key={'gap' + gi} kind={record.gapKinds?.[gi / 2]} at={record.gaps[gi]} until={until} />,
+        )
       gi += 2
     }
   }

@@ -35,9 +35,15 @@ const rtc = `
 const api={
   VERSION:'test',setLogLevel(){},disableLogUpload(){},checkSystemRequirements:()=>true,
   createClient:()=>({
-    connectionState:'DISCONNECTED',on(){},removeAllListeners(){},
-    async join(){this.connectionState='CONNECTED'},async publish(){this.started=performance.now()},async unpublish(){},async renewToken(){},
-    async leave(){this.connectionState='DISCONNECTED'},getLocalAudioStats(){
+    connectionState:'DISCONNECTED',
+    on(event,fn){
+      if(event==='connection-state-change')
+        window.setRtcState=state=>{this.connectionState=state;fn(state)}
+    },
+    removeAllListeners(){window.setRtcState=undefined},
+    async join(){window.setRtcState('CONNECTING');window.setRtcState('CONNECTED')},
+    async publish(){this.started=performance.now()},async unpublish(){},async renewToken(){},
+    async leave(){if(window.setRtcState)window.setRtcState('DISCONNECTED')},getLocalAudioStats(){
       const ms=performance.now()-this.started
       return {sendBytes:Math.floor(2*ms),sendBitrate:16000,sendPackets:Math.floor(ms/20)}
     }

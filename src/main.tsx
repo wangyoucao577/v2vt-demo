@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import { Session } from './session.ts'
+import { gapLabel } from './connections.ts'
 import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
@@ -138,7 +139,7 @@ function Nav({
               </small>
               <small>
                 {duration(r)}
-                {r.gaps.length ? ' · ' + t('Possible gap') : ''}
+                {r.gaps.length ? ' · ' + t(gapLabel(r.gapKinds?.at(-1))) : ''}
                 {r.stop === 'pending'
                   ? ' · ' + t('Check stop')
                   : !r.ended
@@ -324,7 +325,7 @@ function Diagnostics() {
         <p>
           {t('Network')} · {t(navigator.onLine ? 'Online' : 'Offline')}
           <br />
-          {txt(s.phase)} {txt(s.error || s.note)}
+          {txt(s.phase)} {txt(s.error || s.connectionWarning || s.note)}
         </p>
         {groups.map(([name, ...keys]) => (
           <section key={name}>
@@ -480,7 +481,7 @@ function App() {
   const status = txt(s.phase)
   const issue = s.failed
     ? t('Text is not saved. Keep this tab open.')
-    : txt(s.error || s.note || (!panel ? panelError : ''))
+    : txt(s.error || s.connectionWarning || s.note || (!panel ? panelError : ''))
   const available = s.config.enabled && s.validPair
   const historyDisabled = s.active || s.stopping || s.failed || !!s.store.unsaved
   const recordCanResume = viewer && (viewer.interrupted || !viewer.ended) && viewer.stop !== 'pending'
@@ -659,7 +660,7 @@ function App() {
               <button disabled={locked} onClick={() => void s.retryStop()}>
                 {t('Check stop')}
               </button>
-            ) : s.active && s.input.track ? (
+            ) : s.active && s.input.track && !s.connectionWarning ? (
               <button disabled={s.switching} onClick={() => void s.change(s.device)}>
                 {t('Restart input')}
               </button>
