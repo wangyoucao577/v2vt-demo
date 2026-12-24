@@ -1,4 +1,4 @@
-import { RtcRole, RtcTokenBuilder, RtmTokenBuilder, ConvoAITokenBuilder } from 'agora-token'
+import agora from 'agora-token'
 import { available, request, type Operation, type ProviderResult } from './provider.ts'
 import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from './lifecycle.ts'
 
@@ -6,6 +6,8 @@ import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
 import { profile } from './profile.ts'
 import { supportedPairs, isPair } from '../src/contract.ts'
+
+const { RtcRole, RtcTokenBuilder, RtmTokenBuilder, ConvoAITokenBuilder } = agora
 
 interface Env extends AccessSettings, GitHubSettings {
   AUTH_MODE?: string
@@ -96,7 +98,7 @@ export default {
         provider: hasService(env),
         pairs: pairs(env),
         local,
-        github: github && actor.role === 'owner',
+        github: github && (actor.role === 'owner' || actor.role === 'member'),
       })
     if (!commands.includes(op) || (!local && ['audit', 'reconcile'].includes(op))) return reply({}, 404)
     if (Number(req.headers.get('Content-Length')) > 2048) return reply({}, 413)
@@ -126,10 +128,12 @@ export default {
 }
 
 export class Session {
-  constructor(
-    private state: DurableObjectState,
-    private env: Env,
-  ) {}
+  private state: DurableObjectState
+  private env: Env
+  constructor(state: DurableObjectState, env: Env) {
+    this.state = state
+    this.env = env
+  }
   private get store() {
     return this.state.storage
   }
@@ -266,10 +270,12 @@ export class Session {
         if (op === 'prepare' && (!valid(env) || !isPair(pairs(env), source || '', target)))
           return reply({}, 422)
         const uid = (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000) + 100000
+        // Client request IDs are scoped to a user, provider names are project-wide.
+        const channel = 'ty' + crypto.randomUUID().replaceAll('-', '')
         run = {
           id,
-          name: 'ty' + id,
-          channel: 'ty' + id,
+          name: channel,
+          channel,
           source: source || 'en-US',
           target,
           epoch: 1,

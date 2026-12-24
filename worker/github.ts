@@ -6,6 +6,7 @@ export interface GitHubSettings {
   OAUTH_CLIENT_ID?: string
   OAUTH_CLIENT_SECRET?: string
   OWNER_GITHUB_ID?: string
+  ALLOWED_GITHUB_USERS?: string
   SESSION_SECRET?: string
   DEPLOY_REPO_ID?: string
   TEST_SECRET?: string
@@ -19,6 +20,13 @@ const random = () => base64url.encode(crypto.getRandomValues(new Uint8Array(32))
 const numeric = (id?: string) => /^[1-9]\d{0,19}$/.test(id ?? '')
 const actions = 'https://token.actions.githubusercontent.com'
 const actionsKeys = createRemoteJWKSet(new URL(actions + '/.well-known/jwks'))
+
+// Only match a login from GitHub's authenticated profile or our signed session.
+function allowed(login: unknown, list?: string): login is string {
+  if (typeof login !== 'string' || !login || typeof list !== 'string') return false
+  const name = login.toLowerCase()
+  return list.split(',').some((entry) => entry.trim().toLowerCase() === name)
+}
 
 function cookie(name: string, value: string, seconds: number) {
   return name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + seconds
@@ -118,29 +126,39 @@ export async function githubAccess(req: Request, env: GitHubSettings): Promise<R
     return response(503)
   const key = encoder.encode(signing)
   const callback = origin + '/auth/callback'
-  const subject = (kind: 'login' | 'session') => (kind === 'login' ? 'pending' : owner)
-  const issue = (kind: 'login' | 'session', ttl: number, data: Record<string, string>) =>
+  const issue = (kind: 'login' | 'session', sub: string, ttl: number, data: Record<string, string>) =>
     new SignJWT(data)
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(ttl + 's')
-      .setSubject(subject(kind))
+      .setSubject(sub)
       .setIssuer(origin)
       .setAudience(kind + ':' + client)
       .sign(key)
   const verify = (kind: 'login' | 'session', value: string) =>
     jwtVerify(value, key, {
-      subject: subject(kind),
+      subject: kind === 'login' ? 'pending' : undefined,
       issuer: origin,
       audience: kind + ':' + client,
       algorithms: ['HS256'],
-      requiredClaims: ['exp', 'iat'],
+      requiredClaims: ['exp', 'iat', 'sub'],
+      maxTokenAge: kind === 'login' ? 600 : lifetime,
     })
   const clearFlow = cookie(flow, '', 0)
+  const clearSession = cookie(session, '', 0)
+  const forbidden = () =>
+    response(
+      403,
+      undefined,
+      [clearFlow, clearSession],
+      req.method === 'GET' && (pathname === '/' || pathname === '/auth/callback')
+        ? 'This GitHub account is not authorized. Contact the site owner or use another account.'
+        : undefined,
+    )
   if (pathname === '/auth/logout') {
     if (req.method !== 'POST' || req.headers.get('Origin') !== origin || req.headers.get('X-TingYi') !== '1')
       return response(403)
-    return response(204, undefined, [cookie(session, '', 0), clearFlow])
+    return response(204, undefined, [clearSession, clearFlow])
   }
   if (pathname === '/auth/login' && req.method === 'GET') {
     const state = random(),
@@ -155,12 +173,11 @@ export async function githubAccess(req: Request, env: GitHubSettings): Promise<R
       code_challenge: challenge,
       code_challenge_method: 'S256',
     })
-    const pending = await issue('login', 600, { state, verifier })
+    const pending = await issue('login', 'pending', 600, { state, verifier })
     return response(302, 'https://github.com/login/oauth/authorize?' + query, [cookie(flow, pending, 600)])
   }
   if (pathname === '/auth/callback' && req.method === 'GET') {
-    const deny = () =>
-      response(403, undefined, [clearFlow], 'Sign-in failed. Try the authorized GitHub account.')
+    const deny = () => response(403, undefined, [clearFlow], 'Sign-in failed. Try again.')
     const code = searchParams.get('code'),
       pending = readCookie(req, flow)
     if (
@@ -201,9 +218,15 @@ export async function githubAccess(req: Request, env: GitHubSettings): Promise<R
         },
       })
       if (!profile.ok) return deny()
-      const account = (await profile.json()) as { id?: number }
-      if (!Number.isSafeInteger(account.id) || String(account.id) !== owner) return deny()
-      const signed = await issue('session', lifetime, { jti: random() })
+      const account = (await profile.json()) as { id?: number; login?: unknown }
+      const id = String(account.id)
+      if (!Number.isSafeInteger(account.id) || !numeric(id)) return deny()
+      const claims: Record<string, string> = { jti: random() }
+      if (id !== owner) {
+        if (!allowed(account.login, env.ALLOWED_GITHUB_USERS)) return forbidden()
+        claims.login = account.login.toLowerCase()
+      }
+      const signed = await issue('session', id, lifetime, claims)
       return response(303, '/', [clearFlow, cookie(session, signed, lifetime)])
     } catch {
       return deny()
@@ -214,13 +237,17 @@ export async function githubAccess(req: Request, env: GitHubSettings): Promise<R
     if (auth) return (await machine(auth, env, origin)) ?? response(403)
     const value = readCookie(req, session)
     if (value) {
-      await verify('session', value)
-      return { role: 'owner', subject: 'github:' + owner }
+      const { payload } = await verify('session', value)
+      if (payload.sub === owner) return { role: 'owner', subject: 'github:' + owner }
+      if (typeof payload.sub === 'string' && numeric(payload.sub) && payload.login !== undefined) {
+        if (!allowed(payload.login, env.ALLOWED_GITHUB_USERS)) return forbidden()
+        return { role: 'member', subject: 'github:' + payload.sub }
+      }
     }
   } catch {
     if (auth) return response(403)
   }
   if (pathname === '/' && req.method === 'GET')
-    return response(401, undefined, [cookie(session, '', 0)], 'Sign in to start live translation.')
+    return response(401, undefined, [clearSession], 'Sign in to start live translation.')
   return response(401)
 }

@@ -8,7 +8,7 @@ export interface AccessSettings {
   HEALTH_CLIENT_ID?: string
   SITE_HOST?: string
 }
-export type Actor = 'owner' | 'health' | 'test'
+export type Actor = 'owner' | 'member' | 'health' | 'test'
 export function authorizeClaims(p: JWTPayload, env: AccessSettings): Actor | undefined {
   if (typeof p.exp !== 'number' || p.type !== 'app') return
   if (p.common_name) {

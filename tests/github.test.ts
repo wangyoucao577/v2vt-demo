@@ -142,3 +142,54 @@ test('GitHub verifies the numeric owner, discards the provider grant and binds t
     out.headers.getSetCookie().some((c) => c.startsWith('__Host-tingyi=;') && c.includes('Max-Age=0')),
   )
 })
+
+test('membership uses the exact GitHub login, keeps the numeric subject and rechecks the list', async (t) => {
+  const env = { ...settings(), ALLOWED_GITHUB_USERS: '' }
+  let account: { id: number; login?: string } = {
+    id: 23,
+    login: 'Example-User',
+  }
+  const network = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === 'https://github.com/login/oauth/access_token')
+      return Response.json({ access_token: 'fixture', scope: '' })
+    if (url === 'https://api.github.com/user') return Response.json(account)
+    throw Error('Unexpected request')
+  })
+  const signIn = async () => {
+    const flow = await begin(env)
+    return web(await githubAccess(new Request(flow.path, { headers: { cookie: flow.cookie } }), env))
+  }
+  for (const list of ['', ' , , ', 'example,example-user2,*,@example-user,23']) {
+    env.ALLOWED_GITHUB_USERS = list
+    const denied = await signIn()
+    assert.equal(denied.status, 403)
+    assert.match(await denied.text(), /not authorized/)
+  }
+  env.ALLOWED_GITHUB_USERS = ' other, EXAMPLE-user , ,example-user '
+  const accepted = await signIn()
+  assert.equal(accepted.status, 303)
+  const cookie = accepted.headers
+    .getSetCookie()
+    .find((c) => c.startsWith('__Host-tingyi='))!
+    .split(';')[0]
+  const get = (path: string) => githubAccess(new Request(base + path, { headers: { cookie } }), env)
+  const count = network.mock.callCount()
+  assert.deepEqual(await get('/'), { role: 'member', subject: 'github:23' })
+  env.ALLOWED_GITHUB_USERS = 'other'
+  for (const path of ['/', '/assets/site.js', '/api/config', '/api/health']) {
+    const removed = web(await get(path))
+    assert.equal(removed.status, 403)
+    assert.ok(
+      removed.headers.getSetCookie().some((c) => c.startsWith('__Host-tingyi=;') && c.includes('Max-Age=0')),
+    )
+  }
+  assert.equal(network.mock.callCount(), count)
+  for (account of [
+    { id: 23 },
+    { id: 23, login: 'renamed' },
+    { id: 0, login: 'other' },
+    { id: 1.5, login: 'other' },
+  ]) {
+    assert.equal((await signIn()).status, 403)
+  }
+})

@@ -8,7 +8,7 @@ The React client owns a session independently of rendering and localization. A b
 
 The browser publishes one local audio track through the RTC SDK and listens for captions through the RTM SDK. No audio, transcript, signing secret or long-lived service credential is sent to a custom data store on the server. The Worker checks the authenticated identity, issues short client permissions and coordinates remote operations with a SQLite Durable Object per run. Source and target pairs are validated by the server.
 
-A persistent request identity keeps retries within one run. Separate starts use separate channels, users and local records. A reload checks the original run, acquires local ownership when supported and advances the server control generation. A late command from an older generation must fail. A stopped run can continue as a new segment of the same local record. There is no account-wide single-session lock.
+In GitHub mode the Worker scopes each request ID to the signed numeric GitHub user ID. The server assigns a random provider name and channel when creating a run. Retries and resumes reuse that channel even when another account supplies the same request ID. Separate starts use separate channels, users and local records. A reload checks the original run, acquires local ownership when supported and advances the server control generation. A late command from an older generation must fail. A stopped run can continue as a new segment of the same local record. There is no account-wide single-session lock.
 
 ## Captions and storage
 
