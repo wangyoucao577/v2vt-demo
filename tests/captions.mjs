@@ -106,6 +106,8 @@ export async function checkDisplay(page, dir) {
 export async function checkSizes(page, dir) {
   const desktop = page.viewportSize()
   const select = page.getByLabel('Text size')
+  assert.equal(await select.inputValue(), '0')
+  assert.equal(await page.locator('.reader.size0').count(), 1)
   for (const viewport of [{ width: 390, height: 844 }, desktop]) {
     await page.setViewportSize(viewport)
     const samples = []

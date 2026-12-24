@@ -362,7 +362,7 @@ function App() {
   const { t, i18n } = useTranslation()
   const [panel, setPanel] = useState<Panel>(null)
   const [view, setView] = useState<{ run: Summary; rows: Row[] }>()
-  const [size, setSize] = useState(Math.max(0, Math.min(3, Number(preference('size', '1')) || 0)))
+  const [size, setSize] = useState(Math.max(0, Math.min(3, Number(preference('size', '0')) || 0)))
   const [original, setOriginal] = useState(preference('original', '1') === '1')
   const [translation, setTranslation] = useState(preference('translation') !== '0' || !original)
   const [panelError, setPanelError] = useState('')
