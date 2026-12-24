@@ -57,6 +57,15 @@ test('diagnose upstream and delivery separately', () => {
   assert.match(warning(10000, { ...e, sent: 9500, received: 9900, original: 9900 }), /no translation/)
   assert.equal(warning(10000, { ...e, loudSince: 0 }), '')
 })
+test('keep the upload and caption deadlines separate from connection setup', () => {
+  const live = { loudSince: 22000, sent: 0, received: 0, original: 0, translation: 0 }
+  assert.equal(warning(22200, live), '')
+  assert.equal(warning(25999, live), '')
+  assert.match(warning(26000, live), /upload stalled/)
+  assert.equal(warning(29999, { ...live, sent: 29900 }), '')
+  assert.match(warning(30000, { ...live, sent: 29900 }), /no captions/)
+  assert.equal(warning(30000, { ...live, sent: 29900, received: 29900 }), '')
+})
 test('translation first, later revisions, duplicates and stale snapshots', () => {
   const a = merge('one', undefined, item).row
   const b = merge('one', a, { ...item, side: 'original', text: 'Source', final: true }).row

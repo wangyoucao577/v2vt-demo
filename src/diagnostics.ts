@@ -1,5 +1,5 @@
 import type { Session } from './session.ts'
-import { isKnownMessage, locale, localText } from './i18n.ts'
+import { isKnownMessage, languages, locale, localText } from './i18n.ts'
 
 export const groups = [
   [
@@ -169,15 +169,18 @@ function exportableText(key: string, value: string) {
   if (key === 'rms' || key === 'peak') return /^[01]\.\d{4,5}$/.test(value)
   return stateFields.has(key) && isKnownMessage(value)
 }
-export function report(s: Session) {
+function safeStats(stats: Record<string, string | number>) {
   const safe: Record<string, string | number> = {}
-  const stats: Record<string, string | number> = s.stats
   for (const k of groups.flatMap((g) => g.slice(1))) {
     if (['uid', 'channel', 'agent', 'reason'].includes(k)) continue
     const value = stats[k]
     if (typeof value === 'number' && Number.isFinite(value)) safe[k] = value
     else if (typeof value === 'string' && exportableText(k, value)) safe[k] = value
   }
+  return safe
+}
+export function report(s: Session) {
+  const alert = s.firstNoCaptions
   return JSON.stringify(
     {
       at: new Date().toISOString(),
@@ -188,7 +191,13 @@ export function report(s: Session) {
       platform: navigator.userAgent.match(/(?:Mac OS X|iPhone OS|Windows NT|Android) [\d_.]+/)?.[0],
       phase: localText(isKnownMessage(s.phase) ? s.phase : 'Unknown'),
       network: navigator.onLine ? 'online' : 'offline',
-      stats: safe,
+      stats: safeStats(s.stats),
+      firstNoCaptions: alert && {
+        at: new Date(alert.time).toISOString(),
+        source: Object.hasOwn(languages, alert.source) ? alert.source : undefined,
+        target: Object.hasOwn(languages, alert.target) ? alert.target : undefined,
+        stats: safeStats(alert.stats),
+      },
       events: s.events
         .filter((e) => isKnownMessage(e.text))
         .map((e) => ({ time: new Date(e.time).toISOString(), state: localText(e.text) })),

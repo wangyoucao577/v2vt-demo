@@ -141,11 +141,12 @@ export type Evidence = {
   translation: number
 }
 export const missingTranslation = 'Original received but no translation'
+export const missingCaptions = 'Audio is uploading but no captions are arriving'
+export const stalledUpload = 'Sound detected but upload stalled'
 export function warning(now: number, e: Evidence) {
   if (!e.loudSince) return ''
-  if (now - Math.max(e.loudSince, e.sent) >= 4000) return 'Sound detected but upload stalled'
-  if (now - Math.max(e.loudSince, e.received) >= 8000)
-    return 'Audio is uploading but no captions are arriving'
+  if (now - Math.max(e.loudSince, e.sent) >= 4000) return stalledUpload
+  if (now - Math.max(e.loudSince, e.received) >= 8000) return missingCaptions
   if (e.original > e.translation && now - Math.max(e.loudSince, e.translation) >= 8000)
     return missingTranslation
   return ''
