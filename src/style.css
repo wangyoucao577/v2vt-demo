@@ -648,6 +648,11 @@ aside button {
   font-size: 14px;
   flex-wrap: wrap;
 }
+.gap.session-break {
+  background: transparent;
+  color: var(--sub);
+  padding: 0;
+}
 .warning {
   color: var(--warn);
 }

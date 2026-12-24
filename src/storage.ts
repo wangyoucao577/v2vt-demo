@@ -1,14 +1,14 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { protectStorage, type Row } from './core.ts'
+import type { Timeline } from './connections.ts'
 
-export type Summary = {
+export type Summary = Timeline & {
   id: string
   source: string
   target?: string
   started: number
   ended?: number
   stop?: string
-  gaps: number[]
   runId?: string
   epoch?: number
   elapsed?: number

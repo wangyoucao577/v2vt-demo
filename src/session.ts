@@ -1,4 +1,5 @@
 import { Microphone } from './input.ts'
+import { connectionLabels, connectionState, recordConnection } from './connections.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
 import { defaultPairs, isPair, type Config } from './contract.ts'
 import {
@@ -35,6 +36,7 @@ export class Session {
   phase = 'Ready'
   error = ''
   note = ''
+  connectionWarning = ''
   source = preference('source', 'en-US')
   target = preference('target', 'zh-CN')
   device = preference('device')
@@ -71,7 +73,6 @@ export class Session {
   private renewing = false
   private failedAt = 0
   private unlock?: () => void
-  private gapNeeds?: 'caption' | 'translation'
   private summaryError?: number
   private lastWrite = 0
   private tab = new BroadcastChannel('tingyi-history')
@@ -136,10 +137,10 @@ export class Session {
   constructor() {
     this.tab.onmessage = () => void this.refresh()
     navigator.mediaDevices?.addEventListener('devicechange', () => void this.list())
-    window.addEventListener('offline', () => this.gap('Network offline'))
+    window.addEventListener('offline', () => this.syncConnection())
     window.addEventListener('online', () => {
       if (this.active) {
-        this.note = 'Network restored · checking streams'
+        this.syncConnection()
         this.heartbeatAt = 0
         void this.input.wake().catch(() => {})
         this.notify()
@@ -148,7 +149,7 @@ export class Session {
     window.addEventListener('pagehide', () => {
       if (!this.active) return
       if (this.mode === 'live' && this.summary) {
-        this.gap('Interrupted')
+        this.log('Interrupted')
         this.summary.interrupted = true
         void this.persist()
       }
@@ -173,8 +174,8 @@ export class Session {
       }
       void this.screen()
       this.heartbeatAt = 0
-      void this.input.wake().catch(() => this.gap('Audio paused · resume input'))
-      if (this.summary?.last && Date.now() - this.summary.last > 5000) this.gap('Recovering')
+      void this.input.wake().catch(() => this.notice('Audio paused · resume input'))
+      if (this.summary?.last && Date.now() - this.summary.last > 5000) this.notice('Recovering')
       this.notify()
     })
     setInterval(() => {
@@ -394,7 +395,7 @@ export class Session {
     if (this.summaryError !== undefined) await this.persist()
     this.notify()
   }
-  private gap(text: string) {
+  private notice(text: string) {
     if (!this.active) return
     // Stopping the session replaces the current link states with Closed / Logged out.
     if (text === missingCaptions && !this.firstNoCaptions && this.transport) {
@@ -409,15 +410,24 @@ export class Session {
     }
     this.note = text
     this.log(text)
-    if (this.summary && this.mode === 'live') {
-      if (!this.gapNeeds) {
-        this.summary.gaps.push(Date.now())
-        this.gapNeeds = 'caption'
-        void this.persist()
-      }
-      // A change of warning or a quiet interval is not evidence that translation resumed.
-      if (text === missingTranslation) this.gapNeeds = 'translation'
-    }
+    this.notify()
+  }
+  private syncConnection() {
+    if (!this.active || this.mode !== 'live' || this.agent?.phase !== 'running') return
+    const record = this.summary
+    const link = this.transport
+    if (!link || !record) return
+    const { RTC, RTM } = link.metrics
+    const state = connectionState(navigator.onLine, String(RTC), String(RTM))
+    if (!state) return
+    const cause = state === 'connected' ? undefined : state
+    const message = cause ? connectionLabels[cause] : ''
+    if (recordConnection(record, cause, Date.now())) void this.persist()
+    if (this.connectionWarning === message) return
+    this.connectionWarning = message
+    this.lastSound = this.loudSince = 0
+    this.note = ''
+    this.log(message || 'Connection restored')
     this.notify()
   }
   private inputProblem() {
@@ -428,13 +438,6 @@ export class Session {
       : ''
   }
   private streamProblem(link: Transport, now: number) {
-    if (!navigator.onLine) return 'Network offline'
-    if (link.metrics.RTC === 'RECONNECTING') return 'RTC reconnecting'
-    if (
-      link.metrics.subscription === 'Active' &&
-      ['DISCONNECTED', 'CONNECTING', 'SUSPENDED'].includes(String(link.metrics.RTM))
-    )
-      return 'RTM reconnecting'
     if (this.agent?.phase !== 'running') return ''
     return warning(now, {
       loudSince: this.loudSince,
@@ -457,28 +460,14 @@ export class Session {
     this.rows.set(event.key, row)
     this.changes++
     this.store.put(row)
-    if (this.active) {
+    if (this.active && !this.connectionWarning && action !== 'conflict') {
       const problem = this.inputProblem()
-      if (problem || !navigator.onLine) {
-        this.gap(problem || 'Network offline')
+      if (problem) {
+        this.notice(problem)
         return
       }
-      if (this.gapNeeds) {
-        const pending = this.transport && this.streamProblem(this.transport, performance.now())
-        if (pending) {
-          this.gap(pending)
-          return
-        }
-        if (action === 'conflict' || (this.gapNeeds === 'translation' && event.side !== 'translation')) {
-          this.notify()
-          return
-        }
-        record.gaps.push(Date.now())
-        this.gapNeeds = undefined
-        void this.persist()
-      }
       if (event.side === 'translation') this.phase = 'Translating'
-      this.note = ''
+      if (this.note !== missingTranslation || event.side === 'translation') this.note = ''
     }
     this.notify()
   }
@@ -507,7 +496,7 @@ export class Session {
       },
       () => {
         if (this.active && this.input === mic) {
-          this.gap('Input ended · select a device')
+          this.notice('Input ended · select a device')
           void this.list()
         }
       },
@@ -559,7 +548,7 @@ export class Session {
     } catch (e) {
       if (this.revision !== rev) return
       this.renewalAt = Date.now() + 15000
-      this.gap(e instanceof Problem ? e.message : 'Token renewal failed')
+      this.notice(e instanceof Problem ? e.message : 'Token renewal failed')
       if (e instanceof Problem && /Session expired|Access denied|sign-in/.test(e.message))
         void this.stop(true)
     } finally {
@@ -598,7 +587,7 @@ export class Session {
     this.firstNoCaptions = undefined
     this.agent = undefined
     this.lastSound = this.loudSince = 0
-    this.gapNeeds = undefined
+    this.connectionWarning = ''
     this.heartbeatAt = 0
     this.failedAt = 0
     this.renewalAt = Infinity
@@ -677,8 +666,8 @@ export class Session {
           this.target = record.target ?? 'zh-CN'
           this.accumulated = record.elapsed ?? 0
           this.elapsed = this.accumulated
-          if (record.gaps.length % 2 === 0) record.gaps.push(record.last ?? record.started)
-          this.gapNeeds = 'caption'
+          // A page restart is a session boundary, not evidence of a network fault.
+          recordConnection(record, 'resume', record.last ?? record.started)
           if (!usingExisting) {
             record.segment = (record.segment ?? 0) + 1
             record.epoch = 1
@@ -740,6 +729,9 @@ export class Session {
           if (current()) this.setPhase(s)
         },
         () => void this.renew(),
+        () => {
+          if (current()) this.syncConnection()
+        },
       ))
       await link.connect(ticket, mic.track!, sdk.modules)
       if (!current()) return
@@ -776,6 +768,7 @@ export class Session {
       this.metrics.startMs = Math.round(performance.now() - before)
       if (result.phase !== 'running')
         throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase))
+      this.syncConnection()
       this.setPhase(link.lastTranslation ? 'Translating' : 'Listening')
       this.renewalAt = Date.now() + 12 * 60000
       this.metrics.readyMs = Math.round(performance.now() - this.startTime)
@@ -794,12 +787,13 @@ export class Session {
     const f = this.input.facts
     // Time spent waiting for access or connecting cannot be a caption outage.
     if (now - this.lastSound > 1800) this.loudSince = 0
-    if (this.agent?.phase === 'running' && inputStatus(f, now) === 'Sound detected') {
+    this.syncConnection()
+    if (!this.connectionWarning && this.agent?.phase === 'running' && inputStatus(f, now) === 'Sound detected') {
       this.loudSince ||= now
       this.lastSound = now
     }
     const problem = this.inputProblem()
-    if (f.frames && problem) this.gap(problem)
+    if (f.frames && problem) this.notice(problem)
     this.notify()
     if (
       this.store.overLimit() ||
@@ -817,7 +811,7 @@ export class Session {
     if (Date.now() >= this.renewalAt) void this.renew()
     if (problem) {
       this.failedAt ||= now
-      if (!f.frames) this.gap(problem)
+      if (!f.frames) this.notice(problem)
       if (now - this.failedAt > 15000 && this.agent) {
         void this.stop(true)
         return
@@ -825,8 +819,7 @@ export class Session {
     } else {
       this.failedAt = 0
       const issue = this.streamProblem(link, now)
-      if (issue) this.gap(issue)
-      // Silence clears a stale live notice, but only a valid caption can close the recorded gap.
+      if (issue) this.notice(issue)
       else if (!this.loudSince && [missingCaptions, missingTranslation, stalledUpload].includes(this.note)) {
         this.note = ''
         this.notify()
@@ -849,7 +842,7 @@ export class Session {
         }
       } catch (e) {
         if (rev === this.revision) {
-          this.gap(e instanceof Problem ? e.message : 'Control connection lost')
+          this.notice(e instanceof Problem ? e.message : 'Control connection lost')
           if (e instanceof Problem && /Another tab|sign-in/.test(e.message)) void this.stop(true)
         }
       } finally {
@@ -913,7 +906,7 @@ export class Session {
     this.pending?.close()
     void this.wakeLock?.release().catch(() => {})
     this.wakeLock = undefined
-    this.note = ''
+    this.note = this.connectionWarning = ''
     this.setPhase('Microphone off · closing')
     const link = this.transport,
       summary = this.mode === 'live' && this.unlock ? this.summary : undefined
@@ -926,7 +919,8 @@ export class Session {
       summary.elapsed = this.elapsed
       summary.interrupted = interrupt
       summary.stop = shouldStop ? 'pending' : 'Not started'
-      if (interrupt && !this.gapNeeds) summary.gaps.push(Date.now())
+      // Do not classify deliberate leave/logout events as a new outage.
+      if (!interrupt) recordConnection(summary, undefined, summary.ended)
       void this.persist()
     }
     if (link) {
