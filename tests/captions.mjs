@@ -63,7 +63,9 @@ export async function checkDisplay(page, dir) {
     assert.equal(state.translations.length, right ? count : 0)
     return state
   }
-  await check('default', false, true, 4)
+  await check('default', true, true, 4)
+  await original.uncheck()
+  await check('translation', false, true, 4)
   await original.check()
   const both = await check('both', true, true, 4)
   await translation.uncheck()

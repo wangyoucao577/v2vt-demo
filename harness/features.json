@@ -375,6 +375,10 @@
       {
         "level": "L1",
         "ref": "f16-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f16-default-bilingual-01"
       }
     ]
   },
