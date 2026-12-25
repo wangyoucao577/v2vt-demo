@@ -105,6 +105,27 @@ export async function checkRecordActions(browser, origin, mockRoute) {
     assert.deepEqual(await stored(page), expected)
     await page.reload()
     await list.getByText(title, { exact: true }).waitFor()
+    for (const width of [1100, 1366]) {
+      await page.setViewportSize({ width, height: 768 })
+      assert.ok(
+        await list
+          .locator('.record-row')
+          .first()
+          .evaluate((row) => {
+            const title = row.querySelector('strong').getBoundingClientRect()
+            const more = row.querySelector('.record-more').getBoundingClientRect()
+            const details = row.querySelector('small').getBoundingClientRect()
+            return (
+              more.width >= 44 &&
+              more.height >= 44 &&
+              title.right <= more.left &&
+              details.top >= more.bottom &&
+              details.right > more.left &&
+              row.scrollWidth <= row.clientWidth
+            )
+          }),
+      )
+    }
     for (const index of [2, 3]) {
       await more.nth(index).click()
       assert.ok(await item('Delete').isDisabled())
