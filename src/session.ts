@@ -22,7 +22,8 @@ import {
   historyList,
   ownRecord,
   renameRecord,
-  removeRecord,
+  finished,
+  removeRecords,
   type Summary,
 } from './storage.ts'
 import { sdkModules, webRtcProblem } from './sdk.ts'
@@ -264,23 +265,19 @@ export class Session {
   }
   canRemove(record: Summary) {
     const busy = this.active || this.stopping || this.store.unsaved || this.failed
-    return !!record.ended && record.stop !== 'pending' && !(this.summary?.id === record.id && busy)
+    return finished(record) && !(this.summary?.id === record.id && busy)
   }
-  async remove(record: Summary) {
-    if (!this.canRemove(record)) return false
-    const { id } = record
-    const release = await ownRecord(id)
-    if (!release) return false
+  async remove(records: readonly Summary[]) {
+    if (!records.length || !records.every((r) => this.canRemove(r))) return false
+    const locks = await Promise.all(records.map(({ id }) => ownRecord(id).catch(() => null)))
     try {
-      const deleted = await removeRecord(record)
-      if (deleted) {
-        if (this.summary?.id === id) this.clear()
-        this.tab.postMessage('changed')
-        await this.refresh()
-      }
+      if (locks.some((release) => !release) || !records.every((r) => this.canRemove(r))) return false
+      const deleted = await removeRecords(records)
+      if (deleted) this.tab.postMessage('changed')
+      await this.refresh()
       return deleted
     } finally {
-      release()
+      for (const release of locks) release?.()
     }
   }
   clear() {
@@ -471,6 +468,10 @@ export class Session {
   async retrySave() {
     await this.store.flush()
     if (this.summaryError !== undefined) await this.persist()
+    if (this.unlock && !this.active && !this.stopping && !this.failed && !this.store.unsaved) {
+      this.release()
+      this.tab.postMessage('changed')
+    }
     this.notify()
   }
   private notice(text: string) {
@@ -1105,7 +1106,8 @@ export class Session {
     if (outcome === 'pending') this.stopFeedback()
     else if (this.startIssue === unknownStart && this.agent) this.startIssue = startFailure(this.agent, false)
     this.startDeadline = 0
-    this.release()
+    // Keep other tabs from deleting the record while a failed final write is retried.
+    if (!this.failed && !this.store.unsaved) this.release()
     this.stopping = false
     this.setPhase(
       this.startIssue ? 'Ready' : outcome === 'pending' ? 'Check remote status' : this.interrupted ? 'Interrupted' : 'Microphone off',

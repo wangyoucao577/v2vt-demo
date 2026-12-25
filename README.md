@@ -28,9 +28,11 @@ Use Node 24, npm and a current installation of Google Chrome.
 
 In **Settings**, choose the interface language and adjust the interface text size from 75% to 125%. Use **Aa** in the toolbar to size captions separately. Both preferences are saved in this browser.
 
-On desktop, drag the sidebar divider to resize it or double-click to restore its automatic width. With the divider focused, use the arrow keys to resize and Enter to reset. The sidebar button at the top left hides or restores the sidebar.
+On desktop, drag the sidebar divider to resize it or double-click to restore its automatic width. With the divider focused, use the arrow keys to resize and Enter to reset. The sidebar button at the top left hides or restores the sidebar. When hidden, the **Settings** icon stays beside that button.
 
 On desktop, open **Diagnostics** at the top right. On a phone, open the menu first. In **History**, select **⋯** beside a record to rename it or delete it without opening it. Deleting a finished record requires confirmation and removes its captions from this browser.
+
+Use **History → Clear all** to remove completed records and their captions from this browser profile. Review the counts before confirming. Active, unsaved and unconfirmed records stay in History. This leaves settings and vocabulary intact.
 
 ## Data and limitations
 

@@ -88,6 +88,62 @@ export async function checkHistory(page, pairs, dir) {
   await tab.goto(url)
   await review(tab, pairs, dir, 'F23-reopened')
   await checkDeletion(tab, dir)
+  await checkClearDuringTranslation(tab, url)
+}
+
+async function checkClearDuringTranslation(page, url) {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const clear = async (tab) => {
+    await tab.locator('.toolbar').waitFor()
+    const nav = tab.getByRole('navigation')
+    if (!(await nav.isVisible())) await tab.getByRole('button', { name: 'Open menu', exact: true }).click()
+    await nav.getByRole('button', { name: 'Clear all' }).click()
+    await tab.locator('.record-dialog').getByRole('button', { name: 'Clear all' }).click()
+  }
+  await page.locator('.history-top').getByRole('button', { name: 'Back', exact: true }).click()
+  await button('Start Translation').click()
+  await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
+  await page.evaluate(() => window.deliver(2))
+  await page.locator('.reader article').nth(1).waitFor()
+  await clear(page)
+  await page.locator('.record-dialog').waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.deliver(4))
+  await page.locator('.reader article').nth(3).waitFor()
+  assert.equal((await records(page)).items.length, 1)
+  assert.ok(await button('Clear all').isDisabled())
+
+  // A failed final caption write keeps the record protected across tabs.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    window.allowWrites = () => { IDBObjectStore.prototype.put = put }
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'captions') throw new DOMException('Fixture', 'QuotaExceededError')
+      return put.apply(this, args)
+    }
+    window.deliver(5)
+  })
+  await page.getByRole('alert').filter({ hasText: 'Text is not saved' }).waitFor()
+  await button('Stop Translation').click()
+  await button('Start Translation').waitFor()
+  assert.ok(await button('Clear all').isDisabled())
+  const peer = await page.context().newPage()
+  await peer.goto(url)
+  await clear(peer)
+  await peer.locator('.record-dialog').getByRole('alert').filter({ hasText: 'Nothing was deleted' }).waitFor()
+  await peer.close()
+  await button('Retry saving').evaluate((el) => {
+    window.allowWrites()
+    el.click()
+  })
+  await page.getByRole('alert').waitFor({ state: 'hidden' })
+  assert.equal((await records(page)).total, 5)
+  await clear(page)
+  await page.getByText('No history on this device').waitFor()
+  assert.equal(await page.locator('.reader article').count(), 0)
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tyLast')), null)
+  await page.reload()
+  await page.getByText('No history on this device').waitFor()
+  assert.deepEqual(await records(page), { total: 0, items: [] })
 }
 
 async function checkDeletion(page, dir) {

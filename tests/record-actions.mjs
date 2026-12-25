@@ -85,6 +85,7 @@ export async function checkRecordActions(browser, origin, mockRoute) {
   const title = 'Design review · 方案讨论'
   try {
     await page.goto(origin)
+    assert.ok(await list.getByRole('button', { name: 'Clear all' }).isDisabled())
     await seed(page)
     const before = await stored(page)
     await more.first().click()
@@ -189,8 +190,116 @@ export async function checkRecordActions(browser, origin, mockRoute) {
     expected.runs = expected.runs.filter((r) => r.id !== 'sample-11')
     expected.rows = expected.rows.filter((r) => r.run !== 'sample-11')
     assert.deepEqual(await stored(page), expected)
+    await checkClearAll(page, origin, expected)
     assert.deepEqual(unexpected, [])
   } finally {
     await ctx.close()
   }
+}
+
+async function checkClearAll(page, origin, before) {
+  const nav = page.getByRole('navigation')
+  const dialog = page.locator('.record-dialog')
+  const button = (parent, name) => parent.getByRole('button', { name, exact: true })
+  const show = () => button(nav, 'Clear all').click()
+  const confirm = () => button(dialog, 'Clear all').click()
+  const cancel = () => button(dialog, 'Cancel').click()
+  await button(page, '打开菜单').tap()
+  await button(nav, '清空全部').tap()
+  await dialog.getByText(/永久删除.*8 条/).waitFor()
+  await dialog.getByText(/保留 2 条/).waitFor()
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await page.keyboard.press('Escape')
+  await button(nav, '关闭').tap()
+  assert.deepEqual(await stored(page), before)
+
+  await page.setViewportSize({ width: 1320, height: 834 })
+  await changeLanguage(page, 'en-US')
+  await nav.locator('.record').first().click()
+  await page.getByText('Sample 1', { exact: true }).waitFor()
+  const peer = await page.context().newPage()
+  await peer.goto(origin)
+  await show()
+  await dialog.getByText(/8 records and their captions/).waitFor()
+  await peer.locator('.rail .record-more').last().click()
+  await peer.getByRole('menuitem', { name: 'Rename' }).click()
+  await peer.getByRole('textbox').fill('Newer title')
+  await button(peer, 'Save').click()
+  await peer.getByText('Newer title', { exact: true }).waitFor()
+  await confirm()
+  await dialog.getByRole('alert').filter({ hasText: 'Nothing was deleted' }).waitFor()
+  await cancel()
+  before.runs.find((r) => r.id === 'sample-10').title = 'Newer title'
+  assert.deepEqual(await stored(page), before)
+
+  // Force a failure after the first record and its captions have been queued.
+  await page.evaluate(() => {
+    const remove = IDBObjectStore.prototype.delete
+    let writes = 0
+    IDBObjectStore.prototype.delete = function (key) {
+      if (this.name === 'runs' && ++writes === 2) {
+        IDBObjectStore.prototype.delete = remove
+        throw new DOMException('Fixture', 'AbortError')
+      }
+      return remove.call(this, key)
+    }
+  })
+  await show()
+  await confirm()
+  await dialog.getByRole('alert').waitFor()
+  await cancel()
+  assert.deepEqual(await stored(page), before)
+
+  // A later history entry is outside the confirmed set, including its captions.
+  await peer.locator('.rail .record').first().click()
+  await peer.getByText('Sample 1', { exact: true }).waitFor()
+  await show()
+  await peer.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('tingyi-checks')
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    const tx = db.transaction(['runs', 'captions'], 'readwrite')
+    tx.objectStore('runs').put({
+      id: 'late', source: 'en-US', target: 'zh-CN', title: 'Later record',
+      started: Date.now() - 1000, ended: Date.now(), gaps: [],
+    })
+    tx.objectStore('captions').put({ id: 'late-caption', run: 'late', key: 'late', order: 1 })
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve
+      tx.onabort = () => reject(tx.error)
+    })
+    db.close()
+  })
+  const snapshot = await stored(page)
+  await confirm()
+  await dialog.waitFor({ state: 'hidden' })
+  for (const tab of [page, peer]) {
+    await tab.locator('.history-top').waitFor({ state: 'detached' })
+    await tab.getByText('Later record', { exact: true }).waitFor()
+    assert.equal(await tab.locator('.rail .record').count(), 3)
+  }
+  await peer.close()
+  const keep = ['sample-2', 'sample-3', 'late']
+  assert.deepEqual(await stored(page), {
+    runs: snapshot.runs.filter((r) => keep.includes(r.id)),
+    rows: snapshot.rows.filter((r) => keep.includes(r.run)),
+  })
+  await changeLanguage(page, 'zh-CN')
+  await page.setViewportSize({ width: 320, height: 568 })
+  await button(page, '打开菜单').tap()
+  await button(nav, '清空全部').tap()
+  await dialog.getByText(/永久删除.*1 条/).waitFor()
+  await button(dialog, '清空全部').tap()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(await button(nav, '清空全部').isDisabled())
+  await page.reload()
+  await button(page, '打开菜单').tap()
+  await nav.locator('.record').nth(1).waitFor()
+  assert.equal(await nav.locator('.record').count(), 2)
+  assert.deepEqual(await stored(page), {
+    runs: before.runs.filter((r) => keep.includes(r.id)),
+    rows: before.rows.filter((r) => keep.includes(r.run)),
+  })
 }
