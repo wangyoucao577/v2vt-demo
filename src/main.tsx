@@ -30,6 +30,7 @@ import { gapLabel } from './connections.ts'
 import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
+import { captionSize, captionSizes, InterfaceScale, useInterfaceScale } from './TextSize.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Reader } from './Reader.tsx'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
@@ -401,7 +402,8 @@ function App() {
   }
   const [action, setAction] = useState<RecordAction>()
   const [view, setView] = useState<{ run: Summary; rows: Row[] }>()
-  const [size, setSize] = useState(Math.max(0, Math.min(3, Number(preference('size', '0')) || 0)))
+  const appearance = useInterfaceScale()
+  const [size, setSize] = useState(() => captionSize(Number(preference('size', '0'))).id)
   const [original, setOriginal] = useState(preference('original', '1') === '1')
   const [translation, setTranslation] = useState(preference('translation') !== '0' || !original)
   const [panelError, setPanelError] = useState('')
@@ -599,9 +601,9 @@ function App() {
                     remember('size', e.target.value)
                   }}
                 >
-                  {['Small', 'Standard', 'Large', 'Extra large'].map((v, i) => (
-                    <option value={i} key={i}>
-                      {t(v)}
+                  {captionSizes.map(({ id, label, percent }) => (
+                    <option value={id} key={id}>
+                      {t(label)} · {percent}%
                     </option>
                   ))}
                 </select>
@@ -891,6 +893,7 @@ function App() {
                         <h3>{t('Interface language')}</h3>
                         <Locale />
                       </section>
+                      <InterfaceScale {...appearance} />
                       <section>
                         <h3 id="engine-label">{t('Translation engine')}</h3>
                         <div className="engine-options" role="group" aria-labelledby="engine-label">

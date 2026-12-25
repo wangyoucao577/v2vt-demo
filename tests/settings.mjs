@@ -25,7 +25,7 @@ export async function checkSettings(browser, url, mockRoute, dir) {
       const controls = await dialog
         .locator('select')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))
-      assert.deepEqual(controls, ['Interface language', 'Microphone'])
+      assert.deepEqual(controls, ['Interface language', 'Interface text size', 'Microphone'])
       await observe(page, dir, 'F31-settings-' + name, { editable, controls, status: expected })
     }
     const settings = page.getByRole('button', { name: 'Settings', exact: true })

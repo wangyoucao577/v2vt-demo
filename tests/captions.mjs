@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openSettings } from './interface-language.mjs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -84,7 +85,8 @@ export async function checkDisplay(page, dir) {
     const db = await read(indexedDB.open('tingyi-checks'))
     try {
       const rows = await read(db.transaction('captions').objectStore('captions').getAll())
-      if (rows.length !== 9 || !rows.every((r) => r.original?.final && r.translation?.final)) return false
+      if (rows.length !== 9 || !rows.every((r) => r.original?.final && r.translation?.final))
+        return false
       return rows.sort((a, b) => a.order - b.order).map((r) => [r.original.text, r.translation.text])
     } finally {
       db.close()
@@ -111,7 +113,7 @@ export async function checkSizes(page, dir) {
   for (const viewport of [{ width: 390, height: 844 }, desktop]) {
     await page.setViewportSize(viewport)
     const samples = []
-    for (const option of ['0', '1', '2', '3', '1']) {
+    for (const option of ['-3', '-2', '-1', '0', '1', '2', '3', '4', '1']) {
       await select.selectOption(option)
       const last = page.locator('article').last()
       await last.scrollIntoViewIfNeeded()
@@ -129,13 +131,36 @@ export async function checkSizes(page, dir) {
       assert.equal(sample.count, 9)
       assert.equal(sample.overflow, 0)
       samples.push(sample)
-      if (option === '3') await observe(page, dir, 'F18-largest-' + viewport.width, sample)
+      if (option === '4' || option === '-3')
+        await observe(page, dir, 'F18-' + option + '-' + viewport.width, sample)
     }
     await observe(page, dir, 'F18-sizes-' + viewport.width, samples)
     for (const field of ['original', 'translation']) {
-      const [small, normal, large, largest, restored] = samples.map((s) => s[field])
-      assert.ok(small > 0 && small < normal && normal < large && large < largest)
-      assert.equal(restored, normal)
+      const sizes = samples.map((s) => s[field])
+      const restored = sizes.pop()
+      assert.equal(restored, sizes[4])
+      assert.ok(sizes.every((value, i) => value > (sizes[i - 1] ?? 0)))
     }
   }
+  // Changing the interface font should not change caption sizes or their contents.
+  const caption = page.locator('article [data-side=translation]').last()
+  const read = () =>
+    caption.evaluate((node) => ({
+      text: node.textContent,
+      size: getComputedStyle(node).fontSize,
+    }))
+  const baseline = await read()
+  const dialog = await openSettings(page)
+  const sizes = []
+  for (const scale of ['75', '125', '100']) {
+    await dialog.getByLabel('Interface text size', { exact: true }).selectOption(scale)
+    sizes.push(await dialog.locator('h2').evaluate((el) => parseFloat(getComputedStyle(el).fontSize)))
+    assert.deepEqual(await read(), baseline)
+  }
+  assert.ok(sizes[0] < sizes[2] && sizes[2] < sizes[1])
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Hide sidebar' }).click()
+  assert.deepEqual(await read(), baseline)
+  await page.getByRole('button', { name: 'Show sidebar' }).click()
+  assert.deepEqual(await read(), baseline)
 }

@@ -1,6 +1,7 @@
 import React, { memo, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { captionSize } from './TextSize.tsx'
 import { clock, locale } from './i18n.ts'
 import { gapLabel, type GapKind } from './connections.ts'
 import type { Summary } from './storage.ts'
@@ -171,6 +172,7 @@ export function Reader({
     <div className="paper">
       <div
         className={'reader size' + size}
+        style={{ '--factor': captionSize(size).percent / 100 } as React.CSSProperties}
         tabIndex={0}
         ref={view}
         onPointerDown={intent}
