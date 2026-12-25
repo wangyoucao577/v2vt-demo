@@ -53,7 +53,9 @@ export async function checkLanguageSwitch(browser, url, mockRoute, dir) {
         '.current, .history-label b, .no-history, .navbottom button, .locale span',
       )
       await capture(page, dir, name + '-menu', { menu })
-      assert.deepEqual(menu, ['实时同传', '历史记录', '本机暂无记录', '诊断', '设置', '简体中文'])
+      assert.deepEqual(menu, [
+        '实时同传', '历史记录', '本机暂无记录', ...(mobile ? ['诊断'] : []), '设置', '简体中文',
+      ])
       if (mobile) await button(dialog, '关闭').click()
 
       const checkHome = async (lang) => {
