@@ -46,6 +46,8 @@ STT incurs [transcription and translation charges](https://docs.agora.io/en/real
 
 After a rejected start, check **Diagnostics → Service and timing → Start HTTP** and **Start error**. Adjust the language or vocabulary if indicated, then select **Try again**. An empty lookup (`NO_MATCH`) leaves the start unconfirmed. The original task remains under background supervision. Check it from **History** before accepting the risk of a second charge. Older records may lack the original start response.
 
+If a stop is unconfirmed, use **Check stop** before clearing history if you need the local status link. Clearing local records removes that link and leaves the Worker's task recovery and any service charges unchanged.
+
 ## Manage GitHub access
 
 1. Open the Worker's **Settings → Runtime variables and secrets → Production**. Add or edit `ALLOWED_GITHUB_USERS` as a **Secret**. Leave **Previews** unchecked. Keep `OWNER_GITHUB_ID` unchanged.

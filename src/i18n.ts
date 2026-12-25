@@ -134,12 +134,15 @@ const zh: Record<string, string> = {
   'Delete record': '删除记录',
   'Clear all': '清空全部',
   'Clear all history?': '清空全部历史记录？',
-  'This permanently deletes 1 record and its captions from this browser.':
-    '将永久删除此浏览器中的 1 条记录及其字幕。',
-  'This permanently deletes {{total}} records and their captions from this browser.':
-    '将永久删除此浏览器中的 {{total}} 条记录及其字幕。',
-  'Active, unsaved or unconfirmed records will be kept ({{total}}).':
-    '将保留 {{total}} 条进行中、未保存或尚未确认停止的记录。',
+  'This permanently deletes all saved captions from this browser.': '将永久删除此浏览器保存的所有字幕。',
+  'This permanently deletes 1 record and all saved captions from this browser.':
+    '将永久删除此浏览器中的 1 条记录和全部字幕。',
+  'This permanently deletes all {{total}} records and all saved captions from this browser.':
+    '将永久删除此浏览器中的全部 {{total}} 条记录和全部字幕。',
+  'This includes records with unconfirmed stops. Clearing history does not stop remote tasks. Charges may continue.':
+    '包括尚未确认停止的记录。清空本地历史不会停止远端任务，仍可能产生费用。',
+  'Finish the current translation and save changes before clearing history.':
+    '请先结束当前同传，等待保存完成后再清空历史记录。',
   'History changed or is in use. Nothing was deleted. Reopen Clear all to try again.':
     '历史记录已更改或正在使用，未删除任何记录。请重新打开“清空全部”后再试。',
   'Delete this local record?': '删除这条本机记录？',

@@ -47,10 +47,16 @@ function db() {
   }
   return handle
 }
-export async function saveSummary(record: Summary) {
+export async function saveSummary(record: Summary, create = false) {
   const snapshot = structuredClone(record)
   const tx = (await db()).transaction('runs', 'readwrite')
   const before = await tx.store.get(record.id)
+  // Only a new translation can create a row. A late status reply from another
+  // tab must never recreate history that the user already cleared.
+  if (!before && !create) {
+    await tx.done
+    return false
+  }
   if (
     !before ||
     (before.segment ?? 0) < (snapshot.segment ?? 0) ||
@@ -61,9 +67,19 @@ export async function saveSummary(record: Summary) {
     await tx.store.put(snapshot)
   }
   await tx.done
+  return true
 }
+export type HistorySnapshot = { records: Summary[]; captionCount: number }
+export type Removal = { kind: 'delete'; record: Summary } | { kind: 'clear'; history: HistorySnapshot }
+
 export async function historyList() {
-  return (await (await db()).getAll('runs')).sort((a, b) => b.started - a.started)
+  const tx = (await db()).transaction(['runs', 'captions'])
+  const [records, captionCount] = await Promise.all([
+    tx.objectStore('runs').getAll(),
+    tx.objectStore('captions').count(),
+  ])
+  records.sort((a, b) => b.started - a.started)
+  return { records, captionCount }
 }
 export async function readRun(id: string) {
   const tx = (await db()).transaction(['runs', 'captions'])
@@ -90,33 +106,30 @@ export function finished(record: Summary) {
   return !!record.ended && record.stop !== 'pending' && !record.startUnconfirmed
 }
 
-export async function removeRecords(records: readonly Summary[]) {
-  if (!records.length) return false
+export async function removeRecords(selection: Removal) {
   const tx = (await db()).transaction(['runs', 'captions'], 'readwrite')
   const runs = tx.objectStore('runs')
   const captions = tx.objectStore('captions')
   try {
-    // Check the entire confirmation snapshot before writing. New records in
-    // other tabs are outside this transaction's deletion set.
-    const current = await Promise.all(records.map(({ id }) => runs.get(id)))
-    for (const [i, record] of records.entries()) {
-      const row = current[i]
+    if (selection.kind === 'clear') {
+      // Check for concurrent changes in the same transaction that clears both
+      // stores. Include abandoned runs, pending stops and orphaned captions.
+      const { records, captionCount } = selection.history
+      const [current, count] = await Promise.all([runs.getAll(), captions.count()])
+      const byId = new Map(current.map((r) => [r.id, r]))
       if (
-        !row ||
-        !finished(row) ||
-        row.title !== record.title ||
-        row.started !== record.started ||
-        row.ended !== record.ended ||
-        row.stop !== record.stop ||
-        row.runId !== record.runId ||
-        row.epoch !== record.epoch ||
-        row.segment !== record.segment
-      ) {
-        await tx.done
+        count !== captionCount ||
+        current.length !== records.length ||
+        records.some((r) => !sameRecord(byId.get(r.id), r))
+      )
         return false
-      }
-    }
-    for (const { id } of records) {
+      await runs.clear()
+      await captions.clear()
+    } else {
+      const { record } = selection
+      const { id } = record
+      const row = await runs.get(id)
+      if (!row || !finished(row) || !sameRecord(row, record)) return false
       const keys = await captions.index('run').getAllKeys(id)
       await Promise.all([runs.delete(id), ...keys.map((key) => captions.delete(key))])
     }
@@ -132,6 +145,22 @@ export async function removeRecords(records: readonly Summary[]) {
     await tx.done.catch(() => {})
     throw error
   }
+}
+
+function sameRecord(row: Summary | undefined, expected: Summary) {
+  return (
+    !!row &&
+    row.title === expected.title &&
+    row.started === expected.started &&
+    row.ended === expected.ended &&
+    row.stop === expected.stop &&
+    row.startUnconfirmed === expected.startUnconfirmed &&
+    row.last === expected.last &&
+    row.interrupted === expected.interrupted &&
+    row.runId === expected.runId &&
+    row.epoch === expected.epoch &&
+    row.segment === expected.segment
+  )
 }
 export async function ownRecord(id: string): Promise<(() => void) | null> {
   if (!navigator.locks) return () => {}

@@ -206,8 +206,8 @@ async function checkClearAll(page, origin, before) {
   const cancel = () => button(dialog, 'Cancel').click()
   await button(page, '打开菜单').tap()
   await button(nav, '清空全部').tap()
-  await dialog.getByText(/永久删除.*8 条/).waitFor()
-  await dialog.getByText(/保留 2 条/).waitFor()
+  await dialog.getByText(/永久删除.*10 条/).waitFor()
+  await dialog.getByText(/不会停止远端任务/).waitFor()
   assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
   await page.keyboard.press('Escape')
   await button(nav, '关闭').tap()
@@ -220,7 +220,8 @@ async function checkClearAll(page, origin, before) {
   const peer = await page.context().newPage()
   await peer.goto(origin)
   await show()
-  await dialog.getByText(/8 records and their captions/).waitFor()
+  await dialog.getByText(/all 10 records and all saved captions/).waitFor()
+  await dialog.getByText(/Charges may continue/).waitFor()
   await peer.locator('.rail .record-more').last().click()
   await peer.getByRole('menuitem', { name: 'Rename' }).click()
   await peer.getByRole('textbox').fill('Newer title')
@@ -232,16 +233,15 @@ async function checkClearAll(page, origin, before) {
   before.runs.find((r) => r.id === 'sample-10').title = 'Newer title'
   assert.deepEqual(await stored(page), before)
 
-  // Force a failure after the first record and its captions have been queued.
+  // Force a failure between the two object store clears. Both must roll back.
   await page.evaluate(() => {
-    const remove = IDBObjectStore.prototype.delete
-    let writes = 0
-    IDBObjectStore.prototype.delete = function (key) {
-      if (this.name === 'runs' && ++writes === 2) {
-        IDBObjectStore.prototype.delete = remove
+    const clear = IDBObjectStore.prototype.clear
+    IDBObjectStore.prototype.clear = function () {
+      if (this.name === 'captions') {
+        IDBObjectStore.prototype.clear = clear
         throw new DOMException('Fixture', 'AbortError')
       }
-      return remove.call(this, key)
+      return clear.call(this)
     }
   })
   await show()
@@ -250,7 +250,7 @@ async function checkClearAll(page, origin, before) {
   await cancel()
   assert.deepEqual(await stored(page), before)
 
-  // A later history entry is outside the confirmed set, including its captions.
+  // A record added after the confirmation opens requires fresh confirmation.
   await peer.locator('.rail .record').first().click()
   await peer.getByText('Sample 1', { exact: true }).waitFor()
   await show()
@@ -262,10 +262,16 @@ async function checkClearAll(page, origin, before) {
     })
     const tx = db.transaction(['runs', 'captions'], 'readwrite')
     tx.objectStore('runs').put({
-      id: 'late', source: 'en-US', target: 'zh-CN', title: 'Later record',
-      started: Date.now() - 1000, ended: Date.now(), gaps: [],
+      id: 'late',
+      source: 'en-US',
+      target: 'zh-CN',
+      title: 'Later record',
+      started: Date.now() - 1000,
+      ended: Date.now(),
+      gaps: [],
     })
     tx.objectStore('captions').put({ id: 'late-caption', run: 'late', key: 'late', order: 1 })
+    tx.objectStore('captions').put({ id: 'orphan', run: 'missing', key: 'orphan', order: 1 })
     await new Promise((resolve, reject) => {
       tx.oncomplete = resolve
       tx.onabort = () => reject(tx.error)
@@ -274,32 +280,104 @@ async function checkClearAll(page, origin, before) {
   })
   const snapshot = await stored(page)
   await confirm()
+  await dialog.getByRole('alert').filter({ hasText: 'Nothing was deleted' }).waitFor()
+  await cancel()
+  assert.deepEqual(await stored(page), snapshot)
+  await show()
+  await dialog.getByText(/all 11 records/).waitFor()
+  await confirm()
   await dialog.waitFor({ state: 'hidden' })
   for (const tab of [page, peer]) {
     await tab.locator('.history-top').waitFor({ state: 'detached' })
-    await tab.getByText('Later record', { exact: true }).waitFor()
-    assert.equal(await tab.locator('.rail .record').count(), 3)
+    await tab.getByText('No history on this device').waitFor()
+    assert.equal(await tab.locator('.rail .record').count(), 0)
   }
   await peer.close()
-  const keep = ['sample-2', 'sample-3', 'late']
-  assert.deepEqual(await stored(page), {
-    runs: snapshot.runs.filter((r) => keep.includes(r.id)),
-    rows: snapshot.rows.filter((r) => keep.includes(r.run)),
-  })
+  assert.deepEqual(await stored(page), { runs: [], rows: [] })
+
+  // A list made up entirely of "Check stop" records used to disable Clear all.
   await changeLanguage(page, 'zh-CN')
   await page.setViewportSize({ width: 320, height: 568 })
+  await seedPending(page, 18)
+  await page.reload()
   await button(page, '打开菜单').tap()
+  await nav.locator('.record').nth(17).waitFor({ state: 'attached' })
+  assert.ok(await nav.locator('.records').evaluate((el) => el.scrollHeight > el.clientHeight))
+  assert.equal(await nav.locator('.record').filter({ hasText: '核对停止状态' }).count(), 18)
+  // An adjacent tab is still restoring the latest remote status for a pending record.
+  const restoring = await page.context().newPage()
+  await restoring.addInitScript(() => sessionStorage.setItem('tyLast', 'pending-0'))
+  let reply
+  const delayed = new Promise((resolve) => {
+    reply = resolve
+  })
+  await restoring.route(origin + '/api/status', async (route) => {
+    await delayed
+    await route.fulfill({ json: { id: 'pending-0', phase: 'stopped', proof: 'Status query: STOPPED' } })
+  })
+  await Promise.all([restoring.waitForRequest(origin + '/api/status'), restoring.goto(origin)])
+  // Insert a record directly, without notifying this tab. The dialog must query IndexedDB.
+  await seedPending(page, 1, 18)
+  await page.evaluate(() => sessionStorage.setItem('tyLast', 'pending-18'))
   await button(nav, '清空全部').tap()
-  await dialog.getByText(/永久删除.*1 条/).waitFor()
+  await dialog.getByText(/永久删除.*19 条/).waitFor()
+  await dialog.getByText(/不会停止远端任务/).waitFor()
   await button(dialog, '清空全部').tap()
   await dialog.waitFor({ state: 'hidden' })
   assert.ok(await button(nav, '清空全部').isDisabled())
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tyLast')), null)
+  await restoring.locator('.rail .no-history').waitFor()
+  reply()
+  await restoring.waitForFunction(() => document.querySelector('footer .primary:enabled'))
+  assert.equal(await restoring.evaluate(() => sessionStorage.getItem('tyLast')), null)
+  await restoring.close()
   await page.reload()
   await button(page, '打开菜单').tap()
-  await nav.locator('.record').nth(1).waitFor()
-  assert.equal(await nav.locator('.record').count(), 2)
-  assert.deepEqual(await stored(page), {
-    runs: before.runs.filter((r) => keep.includes(r.id)),
-    rows: before.rows.filter((r) => keep.includes(r.run)),
-  })
+  await nav.getByText('本机暂无记录').waitFor()
+  assert.deepEqual(await stored(page), { runs: [], rows: [] })
+
+  // The clear button must also work if only orphaned caption data remains.
+  await seedPending(page, 0)
+  await page.reload()
+  await button(page, '打开菜单').tap()
+  await button(nav, '清空全部').tap()
+  await dialog.getByText('将永久删除此浏览器保存的所有字幕。').waitFor()
+  await button(dialog, '清空全部').tap()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual(await stored(page), { runs: [], rows: [] })
+}
+
+async function seedPending(page, count, offset = 0) {
+  await page.evaluate(
+    async ({ count, offset }) => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('tingyi-checks')
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+      })
+      const tx = db.transaction(['runs', 'captions'], 'readwrite')
+      if (!count) tx.objectStore('captions').put({ id: 'orphan', run: 'missing', key: 'orphan', order: 1 })
+      for (let n = offset; n < offset + count; n++) {
+        const id = 'pending-' + n
+        tx.objectStore('runs').put({
+          id,
+          source: 'auto',
+          target: 'en-US',
+          engine: n % 2 ? 'stt' : 'v2vt',
+          started: n + 1,
+          ended: n + 1001,
+          stop: 'pending',
+          startUnconfirmed: n % 2 === 1,
+          gaps: [],
+        })
+        tx.objectStore('captions').put({ id, run: id, key: id, order: 1 })
+      }
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve
+        tx.onabort = () => reject(tx.error)
+      })
+      db.close()
+    },
+    { count, offset },
+  )
 }

@@ -112,9 +112,12 @@ function Nav({
   panel: (n: Panel) => void
 }) {
   const { t } = useTranslation()
-  const confirmClear = () => {
-    const records = s.history.filter((r) => s.canRemove(r))
-    if (records.length) onAction({ kind: 'clear', records, kept: s.history.length - records.length })
+  const [checkingHistory, setCheckingHistory] = useState(false)
+  const confirmClear = async () => {
+    setCheckingHistory(true)
+    const history = await s.refresh()
+    setCheckingHistory(false)
+    if (history && s.hasHistory && !s.historyBusy) onAction({ kind: 'clear', history })
   }
   return (
     <nav aria-label={t('History')}>
@@ -139,7 +142,11 @@ function Nav({
       </button>
       <div className="history-label">
         <b>{t('History')}</b>
-        <button disabled={!s.history.some((r) => s.canRemove(r))} onClick={confirmClear}>
+        <button
+          disabled={!s.hasHistory || s.historyBusy || checkingHistory}
+          title={s.historyBusy ? t('Finish the current translation and save changes before clearing history.') : undefined}
+          onClick={confirmClear}
+        >
           {t('Clear all')}
         </button>
       </div>
@@ -988,11 +995,7 @@ function App() {
         <RecordDialog
           action={action}
           date={action.kind === 'clear' ? '' : dt(action.record.started)}
-          onSave={(name) =>
-            action.kind === 'rename'
-              ? s.rename(action.record, name)
-              : s.remove(action.kind === 'clear' ? action.records : [action.record])
-          }
+          onSave={(name) => action.kind === 'rename' ? s.rename(action.record, name) : s.remove(action)}
           onClose={() => setAction(undefined)}
         />
       )}
