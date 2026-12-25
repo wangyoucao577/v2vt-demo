@@ -696,20 +696,11 @@ function App() {
               </b>
               {(locked || s.elapsed > 0) && <time>{clock(s.elapsed)}</time>}
             </div>
-            <small>
-              {s.failed ? (
-                t('Not saved')
-              ) : s.store.unsaved ? (
-                t('Saving…')
-              ) : s.summary && !test ? (
-                <>
-                  <Check size={16} />
-                  {t('Saved on this device')}
-                </>
-              ) : (
-                t('No audio saved')
-              )}
-            </small>
+            {s.failed ? (
+              <small>{t('Not saved')}</small>
+            ) : (test || (!live && !s.summary)) && (
+              <small>{t('No audio saved')}</small>
+            )}
           </section>
           <div className="mic">
             <InputSelector />

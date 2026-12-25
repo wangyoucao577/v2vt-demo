@@ -9,6 +9,67 @@ export async function observe(page, dir, name, data) {
   await writeFile(join(dir, name + '.json'), JSON.stringify(data, null, 2), { mode: 0o600 })
 }
 
+export async function checkQuietAutoSave(browser, url, mockRoute) {
+  const page = await browser.newPage({ permissions: ['microphone'], serviceWorkers: 'block' })
+  try {
+    page.setDefaultTimeout(7000)
+    await page.route('**/*', mockRoute)
+    await page.goto(url)
+    const button = (name) => page.getByRole('button', { name, exact: true }).first()
+    await button('Start Translation').click()
+    await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
+    const hint = page.locator('.run-state small')
+    await page.evaluate(() => {
+      const state = document.querySelector('.run-state')
+      window.saveHintShown = false
+      const observer = new MutationObserver(() => {
+        if (state.querySelector('small')) window.saveHintShown = true
+      })
+      observer.observe(state, { childList: true, subtree: true })
+      window.finishObserving = () => {
+        observer.disconnect()
+        return window.saveHintShown
+      }
+      window.deliver(2)
+    })
+    await page.waitForFunction(
+      () => Number(document.querySelector('[data-stat=commits]')?.textContent) > 0,
+    )
+    assert.equal(await page.evaluate(() => window.finishObserving()), false)
+    assert.equal(await hint.count(), 0)
+
+    // Fail only the fixture's caption writes. Restore them when the retry button is pressed.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'captions') throw new DOMException('Fixture', 'QuotaExceededError')
+        return put.apply(this, args)
+      }
+      document.addEventListener(
+        'click',
+        () => {
+          IDBObjectStore.prototype.put = put
+        },
+        { once: true, capture: true },
+      )
+      window.deliver(3)
+    })
+    await page.getByRole('alert').filter({ hasText: 'Text is not saved' }).waitFor()
+    assert.equal(await hint.innerText(), 'Not saved')
+    await button('Retry saving').click()
+    await hint.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.querySelector('[data-stat=unsaved]')?.textContent === '0')
+    await button('Stop Translation').click()
+    await button('Start Translation').waitFor()
+    assert.equal(await hint.count(), 0)
+    await page.reload()
+    await page.waitForFunction(() => document.querySelectorAll('.reader article').length === 3)
+    assert.equal(await hint.count(), 0)
+  } finally {
+    await page.close()
+  }
+}
+
 export async function checkBilingual(page, dir) {
   // Re-deliver the same turns, including provisional originals and duplicate final translations.
   const pairs = await page.evaluate(() => window.deliver(9))

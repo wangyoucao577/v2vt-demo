@@ -15,7 +15,8 @@ export async function checkVocabulary(browser, origin, mockRoute) {
   const words = 'FixtureWord\nSample phrase'
   const save = async () => {
     await button('Save').click()
-    await editor.getByText('Saved on this device', { exact: true }).waitFor()
+    await editor.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+    assert.equal(await editor.getByRole('status').innerText(), '')
   }
   try {
     page.on('pageerror', () => errors.push('page'))
@@ -175,7 +176,7 @@ export async function checkVocabulary(browser, origin, mockRoute) {
     assert.ok(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await editor.getByRole('button', { name: '清空' }).first().click()
     await button('保存').click()
-    await editor.getByText('已保存到本机').waitFor()
+    await editor.getByRole('button', { name: '已保存', exact: true }).waitFor()
     assert.equal(await field('识别热词').inputValue(), '')
     assert.deepEqual(errors, [])
   } finally {

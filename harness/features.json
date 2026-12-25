@@ -491,6 +491,10 @@
       {
         "level": "L3",
         "ref": "f22-hidden-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f22-quiet-autosave-01"
       }
     ]
   },
