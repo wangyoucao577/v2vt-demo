@@ -515,19 +515,16 @@ function App() {
               <Menu />
             </button>
             {sidebarHidden && (
-              <div className="sidebar-tools">
-                <button
-                  className="sidebar-show icon"
-                  aria-label={t('Show sidebar')}
-                  title={t('Show sidebar')}
-                  aria-controls="history-sidebar"
-                  onClick={toggleSidebar}
-                >
-                  <Mark />
-                  <PanelLeftOpen />
-                </button>
-                {settingsButton}
-              </div>
+              <button
+                className="sidebar-show icon"
+                aria-label={t('Show sidebar')}
+                title={t('Show sidebar')}
+                aria-controls="history-sidebar"
+                onClick={toggleSidebar}
+              >
+                <Mark />
+                <PanelLeftOpen />
+              </button>
             )}
             <Direction
               source={viewer?.source ?? s.source}
@@ -698,7 +695,8 @@ function App() {
             )}
           </aside>
         )}
-        <footer>
+        <footer className={sidebarHidden ? 'sidebar-collapsed' : undefined}>
+          {sidebarHidden && settingsButton}
           <section className="run-state">
             <div>
               <i className={'dot ' + (s.input.track?.readyState === 'live' ? 'on' : '')} />
