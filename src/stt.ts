@@ -41,7 +41,9 @@ function parse(frame: unknown, scope: Scope, received: number): Caption | undefi
   if (original === 'translation' in frame) return
   const item = original ? frame.transcript : frame.translation
   if (!object(item) || item.uid !== scope.uid || !integer(item.sentenceId)) return
-  if (original && item.language !== scope.source) return
+  if (original && scope.source !== 'auto' && item.language !== scope.source) return
+  const detected = typeof item.language === 'string' && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(item.language)
+    ? item.language : undefined
   if (!Array.isArray(item.results) || !item.results.length || typeof item.isFinal !== 'boolean') return
   const parts: string[] = []
   let final = item.isFinal
@@ -67,7 +69,7 @@ function parse(frame: unknown, scope: Scope, received: number): Caption | undefi
     start: integer(item.offset) ? item.offset : undefined,
     duration: integer(item.duration) ? item.duration : undefined,
     revision: integer(item.textTs) ? item.textTs : undefined,
-    language: original ? scope.source : scope.target,
+    language: original ? (scope.source === 'auto' ? detected : scope.source) : scope.target,
     final,
     text,
     received,

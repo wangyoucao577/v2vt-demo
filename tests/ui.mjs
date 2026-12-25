@@ -7,7 +7,7 @@ import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
 import { checkBilingual, checkDisplay, checkSizes, observe } from './captions.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
-import { checkSource, checkTarget } from './selection.mjs'
+import { chooseLanguage, checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
 import { checkRecordActions } from './record-actions.mjs'
 import { checkSettings } from './settings.mjs'
@@ -270,7 +270,7 @@ try {
   assert.equal(await p.getByText(mockApp, { exact: true }).count(), 0)
   assert.equal(await p.evaluate(() => window.mics.length), 0)
   await capture('desktop')
-  assert.equal(await p.getByLabel('Target language').inputValue(), 'zh-CN')
+  assert.equal(await p.getByLabel('Target language').getAttribute('value'), 'zh-CN')
   await checkSource(p, screenshots)
   await checkTarget(p, screenshots)
   await checkDesktopLayout(p, screenshots, false)
@@ -292,10 +292,10 @@ try {
   await button('End test').click()
   await p.waitForFunction(() => window.mics.every((t) => t.readyState === 'ended'))
   assert.deepEqual([...new Set(calls)], ['config'])
-  await p.getByLabel('Target language').selectOption('ja-JP')
+  await chooseLanguage(p, 'Target language', 'ja-JP')
   await p.reload({ waitUntil: 'networkidle' })
-  assert.equal(await p.getByLabel('Target language').inputValue(), 'ja-JP')
-  await p.getByLabel('Target language').selectOption('zh-CN')
+  assert.equal(await p.getByLabel('Target language').getAttribute('value'), 'ja-JP')
+  await chooseLanguage(p, 'Target language', 'zh-CN')
   await button('Start Translation').click()
   await p.waitForFunction(() => window.deliver !== undefined)
   await p.evaluate(() => window.deliver())

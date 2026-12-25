@@ -1,5 +1,6 @@
 import type { Session } from './session.ts'
-import { isKnownMessage, languages, locale, localText } from './i18n.ts'
+import { isSource } from './languages.ts'
+import { isKnownMessage, locale, localText } from './i18n.ts'
 
 // Keep these outside the report groups, including for first-no-caption snapshots.
 export const identifiers = ['appId', 'agent', 'channel', 'uid'] as const
@@ -195,8 +196,8 @@ export function report(s: Session) {
       stats: safeStats(s.stats),
       firstNoCaptions: alert && {
         at: new Date(alert.time).toISOString(),
-        source: Object.hasOwn(languages, alert.source) ? alert.source : undefined,
-        target: Object.hasOwn(languages, alert.target) ? alert.target : undefined,
+        source: isSource(alert.source) ? alert.source : undefined,
+        target: isSource(alert.target) ? alert.target : undefined,
         stats: safeStats(alert.stats),
       },
       events: s.events

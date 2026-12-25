@@ -88,8 +88,8 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         translation: await page.getByLabel('Translation', { exact: true }).isChecked(),
         textSize: await page.getByLabel('Text size').locator('option:checked').textContent(),
         direction: await visible('.lang span'),
-        source: await page.getByLabel('Source language').inputValue(),
-        target: await page.getByLabel('Target language').inputValue(),
+        source: await page.getByLabel('Source language').getAttribute('value'),
+        target: await page.getByLabel('Target language').getAttribute('value'),
       }
       if (screenshots) await page.screenshot({ path: resolve(screenshots, name + '.png') })
       if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click()

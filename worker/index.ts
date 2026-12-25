@@ -5,7 +5,8 @@ import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from
 import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
 import { profile } from './profile.ts'
-import { supportedPairs, isPair, sttPairs, type Engine } from '../src/contract.ts'
+import { validDirection } from '../src/languages.ts'
+import { supportedPairs, sttPairs, type Engine } from '../src/contract.ts'
 
 const { RtcRole, RtcTokenBuilder, RtmTokenBuilder, ConvoAITokenBuilder } = agora
 
@@ -278,8 +279,7 @@ export class Session {
       const now = Date.now()
       if (!run) {
         if (!['prepare', 'stop', 'probe'].includes(op)) return reply({}, 404)
-        const directions = engine === 'stt' ? sttPairs : pairs(env)
-        if (op === 'prepare' && (!valid(env) || !isPair(directions, source || '', target)))
+        if (op === 'prepare' && (!valid(env) || !validDirection(source, target)))
           return reply({}, 422)
         const uid = (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000) + 100000
         // Client request IDs are scoped to a user, provider names are project-wide.

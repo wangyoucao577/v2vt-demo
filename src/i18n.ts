@@ -29,7 +29,16 @@ const zh: Record<string, string> = {
   'Translation engine': '同传引擎',
   'Switch engines when idle.': '请在空闲时切换引擎。',
   'STT is unavailable.': 'STT 暂不可用。',
-  'STT supports English (US) to Simplified Chinese.': 'STT 目前支持英语（美国）译为简体中文。',
+  'Some language combinations may be unavailable on the selected engine.': '部分语言组合可能不受当前引擎支持。',
+  'Search by language or code': '搜索语言或语言代码',
+  'Swap languages': '互换语言',
+  'Choose a specific source language to swap.': '选择具体源语言后可以互换。',
+  'Recently used': '最近使用',
+  'Common languages': '常用语言',
+  'All languages': '全部语言',
+  'No matching languages': '没有匹配的语言',
+  'Try another language pair or engine.': '请尝试其他语言组合或引擎。',
+  'Check your settings or choose a specific source language.': '请检查设置或选择具体源语言。',
   'RTC DataStream': 'RTC 字幕数据流',
   'RTC loaded': 'RTC 组件已加载',
   'Check RTC': '检查 RTC',
@@ -364,12 +373,5 @@ export function clock(seconds: number) {
   return [seconds / 3600, (seconds / 60) % 60, seconds % 60]
     .map((n) => String(Math.floor(Math.max(0, n))).padStart(2, '0'))
     .join(':')
-}
-export const languages: Record<string, string> = {
-  auto: 'Auto',
-  'en-US': 'English (US)',
-  'zh-CN': 'Chinese (Simplified)',
-  'ja-JP': 'Japanese',
-  'ko-KR': 'Korean',
 }
 export default i18n

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { readDirection } from './selection.mjs'
+import { chooseLanguage, readDirection } from './selection.mjs'
 
 // Reopen the same disposable profile in separate Chrome processes. Never seed storage.
 async function withProfile(url, mockRoute, test) {
@@ -124,26 +124,20 @@ export async function checkDirectionPreference(url, mockRoute, dir) {
   await withProfile(url, mockRoute, async (launch) => {
     await launch('zh-CN', async (page) => {
       await page.getByText('Allow microphone access when prompted.').waitFor()
-      await page.getByLabel('Source language').selectOption(first[0])
+      await chooseLanguage(page, 'Source language', first[0])
       await page.reload()
       await check(page, 'reload', first, ['Chinese (Simplified)', 'English (US)'])
-      await page.getByLabel('Source language').selectOption(latest[0])
-      await page.getByLabel('Target language').selectOption(latest[1])
+      await chooseLanguage(page, 'Source language', latest[0])
+      await chooseLanguage(page, 'Target language', latest[1])
     })
     await launch('zh-CN', async (page) => {
       const labels = ['English (US)', 'Japanese']
       await check(page, 'restart', latest, labels)
-      // A temporary capability change must not erase the last user-selected pair.
-      await page.route(
-        url + '/api/config',
-        (route) =>
-          route.fulfill({
-            json: { configured: true, provider: true, enabled: true, pairs: [['ja-JP', 'zh-CN']] },
-          }),
-        { times: 1 },
-      )
+      // Stale browser settings must not allow unknown or identical directions.
+      await page.evaluate(()=>localStorage.setItem('tingyi.source','invalid'))
       await page.reload()
-      await check(page, 'restricted', ['ja-JP', 'zh-CN'], ['Japanese', 'Chinese (Simplified)'], latest)
+      await check(page,'invalid-source',latest,labels,['invalid','ja-JP'])
+      await page.evaluate(()=>localStorage.setItem('tingyi.source','en-US'))
       await page.reload()
       await check(page, 'restored', latest, labels)
     })

@@ -1,3 +1,4 @@
+import { chooseLanguage } from './selection.mjs'
 import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 
@@ -86,7 +87,7 @@ export async function checkSttIntegration(browser, origin, mockRoute) {
       return ok(run)
     })
     await page.goto(origin)
-    await page.getByLabel('Target language').selectOption('ja-JP')
+    await chooseLanguage(page, 'Target language', 'ja-JP')
     await openSettings()
     assert.equal(await pageButton('Agora V2VT').getAttribute('aria-pressed'), 'true')
     await pageButton('Agora STT').click()
@@ -95,8 +96,8 @@ export async function checkSttIntegration(browser, origin, mockRoute) {
     await close()
     await page.reload()
     await page.getByLabel('Target language').waitFor()
-    assert.equal(await page.getByLabel('Target language').inputValue(), 'zh-CN')
-    assert.equal(await page.getByLabel('Target language').locator('option').count(), 1)
+    assert.equal(await page.getByLabel('Target language').getAttribute('value'), 'ja-JP')
+    await chooseLanguage(page, 'Target language', 'zh-CN')
     await page.setViewportSize({ width: 320, height: 640 })
     await openSettings()
     assert.equal(await pageButton('Agora STT').getAttribute('aria-pressed'), 'true')
@@ -110,6 +111,7 @@ export async function checkSttIntegration(browser, origin, mockRoute) {
     await openSettings()
     assert.ok(await pageButton('Agora V2VT').isDisabled())
     await close()
+    assert.ok(await pageButton('Swap languages').isDisabled())
     await packet(original(1, 'Ignored'), 33)
     await packet(translated(1, '第一行'))
     await packet(original(1, 'First line'))
@@ -159,7 +161,7 @@ export async function checkSttIntegration(browser, origin, mockRoute) {
     await pageButton('Agora STT').click()
     await pageButton('Agora V2VT').click()
     await close()
-    assert.equal(await page.getByLabel('Target language').inputValue(), 'ja-JP')
+    assert.equal(await page.getByLabel('Target language').getAttribute('value'), 'zh-CN')
     await openSettings()
     await pageButton('Check SDKs').click()
     await panel.getByText('RTC and RTM loaded', { exact: true }).waitFor()

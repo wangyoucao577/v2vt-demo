@@ -306,7 +306,15 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   const stt = { ...spec, engine: 'stt', id: randomBytes(16).toString('hex') }
   const control = (op, body) => request('/api/' + op, member, body)
   assert.equal((await control('prepare', { ...stt, engine: 'unknown' })).status, 400)
-  assert.equal((await control('prepare', { ...stt, source: 'auto' })).status, 422)
+  for (const engine of ['v2vt', 'stt']) {
+    for (const [source,target] of [['auto','de-DE'], ['zh-CN-sichuan','ja-JP'], ['fr-FR','wuu-CN']]) {
+      const trial = {engine, source, target, id: randomBytes(16).toString('hex')}
+      assert.equal((await control('prepare',trial)).status,200)
+      await control('stop',{id:trial.id,epoch:1})
+    }
+    for (const [source,target] of [['unknown','en-US'], ['en-US','auto'], ['zh-CN','zh-CN']])
+      assert.equal((await control('prepare',{...stt,engine,source,target})).status,422)
+  }
   const ticket = await (await control('prepare', stt)).json()
   assert.ok(ticket.engine === 'stt' && ticket.rtc && !Object.hasOwn(ticket, 'rtm'))
   assert.equal((await control('prepare', { ...stt, engine: 'v2vt' })).status, 409)

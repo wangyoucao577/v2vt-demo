@@ -1,8 +1,8 @@
+import { validDirection } from '../src/languages.ts'
 export type Spec = { channel: string; uid: number; bot: number; source: string; target: string }
 export function joinBody(spec: Spec) {
   const { source, target, channel, uid, bot } = spec
-  if (source !== 'en-US' || target !== 'zh-CN' || uid === bot || !channel)
-    throw Error('Unsupported scope')
+  if (!validDirection(source, target) || uid === bot || !channel) throw Error('Unsupported scope')
   return {
     name: channel,
     languages: [source],
