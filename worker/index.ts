@@ -183,8 +183,9 @@ export class Session {
       const token = r.engine === 'stt'
         ? RtcTokenBuilder.buildTokenWithUid(app, cert, r.channel, r.agent, RtcRole.PUBLISHER, ttl, ttl)
         : ConvoAITokenBuilder.buildToken(app, cert, r.channel, String(r.agent), ttl, ttl)
-      return await request(op, r, app, token, this.env.SERVICE_PROFILE, vocabulary, async (body) => {
+      return await request(op, r, app, token, this.env.SERVICE_PROFILE, vocabulary, async (body, url) => {
         r.startRequest = body
+        r.startUrl = url
         await this.save(r)
       })
     } catch (error) {
@@ -415,7 +416,7 @@ export class Session {
         r.phase = 'submitting'
         r.submitted = r.heartbeat = now
         await this.save(r)
-        // Only this outbound call receives the text. Never attach it to the persisted Run.
+        // Only the credential-redacted request snapshot is retained for diagnostics.
         const result = await this.call('join', r, vocabulary)
         // Reconciliation changes lastHttp and reason. Keep the original join outcome separate.
         r.startHttp = result.http

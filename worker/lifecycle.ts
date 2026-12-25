@@ -23,6 +23,7 @@ export type Run = {
   startHttp?: number
   startError?: string
   startRequest?: string
+  startUrl?: string
   started?: number
   requested?: number
   stopped?: number

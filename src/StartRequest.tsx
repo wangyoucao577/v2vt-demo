@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { CopyButton } from './BasicInfo.tsx'
 
-export function StartRequest({ body, engine }: { body: string; engine: string }) {
+export function StartRequest({ body, url, engine }: { body: string; url: string; engine: string }) {
   const { t } = useTranslation()
   return (
     <section className="start-request">
@@ -12,6 +12,11 @@ export function StartRequest({ body, engine }: { body: string; engine: string })
       {body ? (
         <>
           <p>{engine === 'stt' ? 'Agora STT' : 'Agora V2VT'} · JSON</p>
+          <div className="basic-heading request-url-heading">
+            <b>{t('Join API URL')} · POST</b>
+            <CopyButton text={url} name={t('Copy Join URL')} />
+          </div>
+          <code className="request-url">{url || '—'}</code>
           <details open>
             <summary>{t('Redacted parameters')}</summary>
             <pre tabIndex={0} aria-label={t('Start request body')}>
@@ -24,7 +29,7 @@ export function StartRequest({ body, engine }: { body: string; engine: string })
       )}
       <p className="sub">
         {t(
-          'Credentials, IDs, personal vocabulary and other text values are redacted. This snapshot is excluded from the diagnostic report.',
+          'Only credential fields such as keys and tokens are redacted. This snapshot and URL are excluded from the diagnostic report.',
         )}
       </p>
     </section>

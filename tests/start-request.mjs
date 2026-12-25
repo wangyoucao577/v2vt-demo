@@ -12,6 +12,11 @@ export async function checkStartRequest(browser, origin, mockRoute) {
     const button = (name) => page.getByRole('button', { name, exact: true }).first()
     const section = page.locator('.start-request')
     const copy = () => section.getByRole('button', { name: 'Copy request body', exact: true })
+    const copyUrl = () => section.getByRole('button', { name: 'Copy Join URL', exact: true })
+    const joinUrl =
+      'https://api.agora.io/api/' +
+      (engine === 'stt' ? 'speech-to-text' : 'sample') +
+      '/v1/projects/fixture-app/join'
     try {
       await page.routeWebSocket('**/*', (socket) => socket.close())
       await page.addInitScript(() => {
@@ -62,13 +67,21 @@ export async function checkStartRequest(browser, origin, mockRoute) {
         if (op === 'start') {
           snapshot = JSON.stringify(
             engine === 'stt'
-              ? { name: '[REDACTED]', languages: [source], rtcConfig: { pubBotToken: '[REDACTED]' } }
+              ? {
+                  name: 'fixture-run',
+                  languages: [source],
+                  keywords: ['fixture-keyword'],
+                  rtcConfig: { channelName: 'fixture-channel', pubBotUid: '1234', pubBotToken: '[REDACTED]' },
+                }
               : {
-                  name: '[REDACTED]',
+                  name: 'fixture-run',
                   properties: {
                     token: '[REDACTED]',
-                    asr: { language: source },
-                    translation: { language: target },
+                    channel: 'fixture-channel',
+                    asr: { language: source, keywords: ['fixture-keyword'] },
+                    translation: { language: target, context: 'fixture-context' },
+                    llm: {},
+                    parameters: { cascading_graph: 'fixture-graph', data_channel: 'rtc' },
                     tts: { enable: false },
                   },
                 },
@@ -78,6 +91,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
           Object.assign(run, {
             phase: 'rejected',
             startRequest: snapshot,
+            startUrl: joinUrl,
             startHttp: 400,
             startError: 'INVALID_ARGUMENT',
           })
@@ -99,16 +113,20 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('Diagnostics').click()
       await section.locator('pre').waitFor()
       assert.equal(await section.locator('pre').innerText(), snapshot)
+      assert.equal(await section.locator('.request-url').innerText(), joinUrl)
+      await copyUrl().click()
+      assert.equal(await page.evaluate(() => window.copied), joinUrl)
       await copy().click()
       assert.equal(await page.evaluate(() => window.copied), snapshot)
       assert.equal(await copy().getAttribute('title'), 'Copied')
       await button('Copy report').click()
       const exported = await page.evaluate(() => window.copied)
-      assert.ok(!exported.includes('startRequest') && !exported.includes('[REDACTED]'))
+      assert.ok(!/startRequest|startUrl|fixture-|\[REDACTED\]/.test(exported))
       await button('Close').click()
       await page.reload()
       await button('Diagnostics').click()
       assert.equal(await section.locator('pre').innerText(), snapshot)
+      assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       await button('Close').click()
       await changeLanguage(page, 'zh-CN')
       await page.setViewportSize({ width: 320, height: 640 })
@@ -116,9 +134,22 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await page.getByRole('navigation').getByRole('button', { name: '诊断', exact: true }).click()
       await section.getByRole('heading', { name: '启动请求参数' }).waitFor()
       assert.equal(await section.locator('pre').innerText(), snapshot)
+      assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       assert.ok(await section.evaluate((el) => el.scrollWidth <= el.clientWidth))
       await section.getByRole('button', { name: '复制请求参数', exact: true }).click()
       assert.equal(await page.evaluate(() => window.copied), snapshot)
+      await section.getByRole('button', { name: '复制 Join 地址', exact: true }).click()
+      assert.equal(await page.evaluate(() => window.copied), joinUrl)
+      await button('关闭').click()
+      await page.setViewportSize({ width: 1320, height: 834 })
+      await changeLanguage(page, 'en-US')
+      await openSettings(page)
+      await button(engine === 'stt' ? 'Agora V2VT' : 'Agora STT').click()
+      await button('Close').click()
+      await button('Diagnostics').click()
+      await section.getByText(/No captured start request/).waitFor()
+      assert.equal(await section.locator('.request-url').count(), 0)
+      assert.ok(await copy().isDisabled())
       assert.deepEqual(errors, [])
     } finally {
       await page.close()
