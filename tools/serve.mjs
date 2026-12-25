@@ -193,7 +193,7 @@ const server = createServer(async (req, res) => {
       raw += chunk
       if (raw.length > 1024) return end(413)
     }
-    const { id, source, target, epoch, claim } = JSON.parse(raw)
+    const { id, source, target, epoch, claim, engine } = JSON.parse(raw)
     const op = path.slice(5)
     if (op !== 'config' && !/^[0-9a-f]{32}$/.test(id)) return end(400)
     if (op === 'start') {
@@ -207,7 +207,7 @@ const server = createServer(async (req, res) => {
       if (!ready.body.id) return end(409)
       if (!isTerminal(ready.body)) active.add(id)
     }
-    const result = await act(op, { id, source, target, epoch, claim })
+    const result = await act(op, { id, source, target, epoch, claim, engine })
     if (result.body?.phase) await journal(id, result.body)
     return end(result.status, JSON.stringify(result.body))
   } catch {

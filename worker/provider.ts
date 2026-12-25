@@ -1,3 +1,4 @@
+import { sttRequest } from './stt.ts'
 import { profile } from './profile.ts'
 import type { Run } from './lifecycle.ts'
 
@@ -27,6 +28,7 @@ export async function request(
   token: string,
   raw?: string,
 ): Promise<ProviderResult> {
+  if (r.engine === 'stt') return sttRequest(op, r, app, token)
   const config = profile(raw)
   if (!config) return { http: 503, reason: 'PROVIDER_UNAVAILABLE' }
   const base = 'https://api.agora.io' + config.path + '/' + app

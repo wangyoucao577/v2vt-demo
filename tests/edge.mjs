@@ -60,10 +60,13 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
     durableObjects: { RUNS: { className: 'Session', useSQLite: true } },
     serviceBindings: {
       ASSETS: async (request) => {
-        if (['Cookie', 'Authorization', 'Cf-Access-Jwt-Assertion'].some((key) => request.headers.has(key)))
+        if (
+          ['Cookie', 'Authorization', 'Cf-Access-Jwt-Assertion'].some((key) => request.headers.has(key))
+        )
           return new LocalResponse(null, { status: 400 })
         const path = new URL(request.url).pathname
-        if (path === '/') return new LocalResponse(build.html, { headers: { 'content-type': 'text/html' } })
+        if (path === '/')
+          return new LocalResponse(build.html, { headers: { 'content-type': 'text/html' } })
         if (!build.assets.includes(path)) return new LocalResponse(null, { status: 404 })
         return new LocalResponse(await build.readAsset(path), {
           headers: { 'content-type': path.endsWith('.css') ? 'text/css' : 'application/javascript' },
@@ -137,6 +140,9 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   const issuer = 'https://token.actions.githubusercontent.com'
   const signing = randomBytes(32).toString('hex')
   let account = { id: 42 }
+  let sttBody
+  let leaves = 0
+  let joins = 0
   let unexpected = 0
   await mf.setOptions({
     ...options,
@@ -156,8 +162,24 @@ async function githubChecks(mf, options, base, build, accessJwt) {
         return LocalResponse.json({ keys: [{ ...pub, kid: 'ci', alg: 'RS256' }] })
       if (req.url === 'https://github.com/login/oauth/access_token' && req.method === 'POST')
         return LocalResponse.json({ access_token: 'fixture', scope: '' })
-      if (req.url === 'https://api.github.com/user' && req.headers.get('Authorization') === 'Bearer fixture')
+      if (
+        req.url === 'https://api.github.com/user' &&
+        req.headers.get('Authorization') === 'Bearer fixture'
+      )
         return LocalResponse.json(account)
+      const endpoint =
+        'https://api.agora.io/api/speech-to-text/v1/projects/' + options.bindings.AGORA_APP_ID
+      if (req.url === endpoint + '/join' && req.method === 'POST') {
+        joins++
+        sttBody = await req.json()
+        return LocalResponse.json({ agent_id: 'stt-test', status: 'RUNNING' })
+      }
+      if (req.url === endpoint + '/agents/stt-test/leave' && req.method === 'POST') {
+        leaves++
+        return new LocalResponse(null, { status: 200 })
+      }
+      if (req.url === endpoint + '/agents/stt-test' && req.method === 'GET')
+        return LocalResponse.json({ agent_id: 'stt-test', status: leaves ? 'STOPPED' : 'RUNNING' })
       unexpected++
       return new LocalResponse(null, { status: 503 })
     },
@@ -281,6 +303,36 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   assert.ok(!Object.hasOwn(machineConfig, 'appId'))
   assert.equal((await request('/api/status', session, { id })).status, 200)
   assert.equal((await request('/api/stop', session, { id, epoch: 1 })).status, 200)
+  const stt = { ...spec, engine: 'stt', id: randomBytes(16).toString('hex') }
+  const control = (op, body) => request('/api/' + op, member, body)
+  assert.equal((await control('prepare', { ...stt, engine: 'unknown' })).status, 400)
+  assert.equal((await control('prepare', { ...stt, source: 'auto' })).status, 422)
+  const ticket = await (await control('prepare', stt)).json()
+  assert.ok(ticket.engine === 'stt' && ticket.rtc && !Object.hasOwn(ticket, 'rtm'))
+  assert.equal((await control('prepare', { ...stt, engine: 'v2vt' })).status, 409)
+  const command = { id: stt.id, epoch: 1 }
+  assert.equal((await control('start', { ...command, engine: 'v2vt' })).status, 409)
+  for (let i = 0; i < 2; i++)
+    assert.equal((await (await control('start', command)).json()).phase, 'running')
+  assert.equal(joins, 1)
+  assert.equal(sttBody.rtcConfig.channelName, ticket.channel)
+  assert.equal(sttBody.rtcConfig.pubBotUid, String(ticket.agent))
+  assert.deepEqual(sttBody.rtcConfig.subscribeAudioUids, [String(ticket.uid)])
+  assert.ok(sttBody.rtcConfig.pubBotToken && sttBody.rtcConfig.enableJsonProtocol)
+  assert.ok(sttBody.maxIdleTime > 0)
+  assert.deepEqual(sttBody.translateConfig.languages, [{ source: 'en-US', target: ['zh-CN'] }])
+  assert.equal((await request('/api/status', session, command)).status, 404)
+  const renewed = await (await control('renew', command)).json()
+  assert.ok(renewed.engine === 'stt' && renewed.rtc && !renewed.rtm)
+  const resumed = await (
+    await control('resume', { ...command, claim: randomBytes(16).toString('hex'), engine: 'stt' })
+  ).json()
+  assert.ok(resumed.engine === 'stt' && resumed.epoch === 2 && resumed.channel === ticket.channel)
+  assert.equal((await control('stop', command)).status, 409)
+  const stopped = await (await control('stop', { ...command, epoch: 2 })).json()
+  assert.equal(stopped.proof, 'Status query: STOPPED')
+  assert.equal(leaves, 1)
+  assert.equal(joins, 1)
   await checkSdkStartup(base, build.assets, (path) => request(path, session))
   assert.equal(unexpected, 0)
 }

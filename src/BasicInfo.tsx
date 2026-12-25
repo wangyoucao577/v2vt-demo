@@ -42,9 +42,9 @@ function CopyButton({ text, name, all = false }: { text: string; name: string; a
   )
 }
 
-type Props = { stats: Record<string, string | number>; local?: boolean }
+type Props = { stats: Record<string, string | number>; local?: boolean; stt: boolean }
 
-export function BasicInfo({ stats, local }: Props) {
+export function BasicInfo({ stats, local, stt }: Props) {
   const { t } = useTranslation()
   const [appId, setAppId] = useState<string>()
   useEffect(() => {
@@ -69,13 +69,15 @@ export function BasicInfo({ stats, local }: Props) {
     }
   }, [local])
 
+  const fieldName = (key: string, zh: boolean) =>
+    stt && key === 'uid' ? 'RTC UID' : label(key, zh)
   const rows = identifiers.map((key) => {
     const raw = key === 'appId' ? appId : stats[key]
     const value = raw == null || raw === '—' ? '' : String(raw)
-    return { key, value, field: label(key, locale() === 'zh-CN') }
+    return { key, value, field: fieldName(key, locale() === 'zh-CN') }
   })
   const all = rows.some(({ value }) => value)
-    ? rows.map(({ key, value }) => label(key, false) + ': ' + (value || '—')).join('\n')
+    ? rows.map(({ key, value }) => fieldName(key, false) + ': ' + (value || '—')).join('\n')
     : ''
   return (
     <section className="basic-info">

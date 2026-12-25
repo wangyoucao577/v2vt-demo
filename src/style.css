@@ -710,6 +710,27 @@ aside button {
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
+.engine-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--faint);
+}
+.engine-options button {
+  padding-inline: 4px;
+  gap: 4px;
+  font-size: 14px;
+}
+.engine-options button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.engine-note {
+  font-size: 14px;
+}
 .panel .locale,
 .panel .device {
   padding: 9px 12px;

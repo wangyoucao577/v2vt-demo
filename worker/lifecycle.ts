@@ -1,7 +1,9 @@
+import type { Engine } from '../src/contract.ts'
 export type Phase =
   'prepared' | 'submitting' | 'uncertain' | 'running' | 'stopping' | 'stopped' | 'rejected' | 'cancelled'
 export type Run = {
   id: string
+  engine?: Engine
   name: string
   channel: string
   source: string
@@ -63,7 +65,7 @@ export function confirm(
   if (
     !r.agentId ||
     r.agentId !== observation.id ||
-    !['STOPPED', 'FAILED'].includes(observation.state || '')
+    (observation.state !== 'STOPPED' && (r.engine === 'stt' || observation.state !== 'FAILED'))
   )
     return false
   r.phase = 'stopped'

@@ -1,24 +1,8 @@
+import { joinBody, type Spec } from '../../worker/stt-body.ts'
+export { joinBody }
 // Offline protocol model. There is no HTTP client or credential path in this PoC.
 export type State = 'IDLE' | 'STARTING' | 'RUNNING' | 'RECOVERING' | 'STOPPING' | 'STOPPED' | 'FAILED'
 type Observation = { agent_id: string; status: State }
-export type Spec = { channel: string; uid: number; bot: number; source: string; target: string }
-export function joinBody(spec: Spec) {
-  const { source, target, channel, uid, bot } = spec
-  if (source !== 'en-US' || target !== 'zh-CN' || uid === bot || !channel)
-    throw Error('Unsupported scope')
-  return {
-    name: channel,
-    languages: [source],
-    maxIdleTime: 30,
-    rtcConfig: {
-      channelName: channel,
-      pubBotUid: String(bot),
-      subscribeAudioUids: [String(uid)],
-      enableJsonProtocol: true,
-    },
-    translateConfig: { languages: [{ source, target: [target] }] },
-  }
-}
 export type Service = {
   join(body: ReturnType<typeof joinBody>): Promise<Observation>
   // A complete channel-scoped snapshot across all pages and states, or an error.

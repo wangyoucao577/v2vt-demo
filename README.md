@@ -2,6 +2,12 @@
 
 TingYi translates nearby speech into live captions in a desktop or mobile browser. Access defaults to the owner, who can also allow specific GitHub users. Open the tool, choose the source and target languages, then select **Start Translation**. The default direction is English (US) to Simplified Chinese. The interface starts in English and can switch to Simplified Chinese independently of the caption languages.
 
+## Choose an engine
+
+In **Settings → Translation engine**, choose **Agora V2VT** (default) or **Agora STT** before starting. STT currently translates English (US) to Simplified Chinese. Switching back restores the V2VT language pair. This browser remembers the selection. While a task is active, finish it before switching. Resuming a saved task uses its original engine.
+
+STT uses the same microphone and bilingual reader. Enable Real-Time Speech-to-Text on the Agora project before use. Transcription and translation are billed separately by Agora. Switching engines alone starts no task.
+
 ## Try it locally
 
 Use Node 24, npm and a current installation of Google Chrome.

@@ -39,7 +39,7 @@ test('local Workers runtime: isolated, idempotent, reconciles lost join response
   const { act, mf } = await localWorker({ live: true, adapter: 'tests/fixture.mjs' }, env)
   try {
     const config = await act('config', {})
-    await checkFields('configured', config, configFields)
+    await checkFields('configured', config, [...configFields, 'sttPairs'])
     assert.ok(config.body.configured === true && config.body.enabled === true)
     const excludesFixtureSecret = (response) =>
       !JSON.stringify(response.body).includes(env.AGORA_APP_CERTIFICATE)

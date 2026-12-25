@@ -139,7 +139,7 @@ function Nav({
                 {lang(r.source)} → {lang(r.target ?? 'zh-CN')}
               </small>
               <small>
-                {duration(r)}
+                {duration(r)} · {r.engine === 'stt' ? 'STT' : 'V2VT'}
                 {r.gaps.length ? ' · ' + t(gapLabel(r.gapKinds?.at(-1))) : ''}
                 {r.stop === 'pending'
                   ? ' · ' + t('Check stop')
@@ -167,7 +167,7 @@ function Nav({
   )
 }
 function LangSelect({ source, code, locked }: { source?: boolean; code: string; locked: boolean }) {
-  const pairs = s.config.pairs
+  const pairs = s.pairs
   const { t } = useTranslation()
   const options = [
     ...new Set(pairs.filter((p) => source || p[0] === s.source).map((p) => p[source ? 0 : 1])),
@@ -192,8 +192,10 @@ function LangSelect({ source, code, locked }: { source?: boolean; code: string; 
                 s.source = value
                 if (!s.validPair) s.target = pairs.find((p) => p[0] === value)![1]
               } else s.target = value
-              remember('source', s.source)
-              remember('target', s.target)
+              if (s.engine === 'v2vt') {
+                remember('source', s.source)
+                remember('target', s.target)
+              }
               s.error = ''
               s.notify()
             }}
@@ -285,6 +287,10 @@ function Diagnostics() {
   const { t } = useTranslation()
   const [result, setResult] = useState('')
   const data: Record<string, string | number> = s.stats
+  const stt = s.engine === 'stt'
+  const sections = stt ? groups.map((group) => group[0] === 'RTM'
+    ? ['RTC DataStream', 'messages', 'lastCaptionAt', 'invalid', 'filtered', 'filter']
+    : group) : groups
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(report(s))
@@ -303,7 +309,7 @@ function Diagnostics() {
   }
   return (
     <>
-      <BasicInfo stats={data} local={s.configPending || s.config.local} />
+      <BasicInfo stats={data} stt={stt} local={s.configPending || s.config.local} />
       <p className="sub">{t('Reports omit text, device names, IDs and credentials.')}</p>
       <div className="group">
         <button onClick={copy}>
@@ -322,14 +328,16 @@ function Diagnostics() {
           <br />
           {navigator.userAgent}
           <br />
-          TingYi {__VERSION__} · RTC 4.24.10 · RTM 2.3.0
+          TingYi {__VERSION__} · RTC 4.24.10{!stt && ' · RTM 2.3.0'}
+          <br />
+          {t('Translation engine')} · {stt ? 'Agora STT' : 'Agora V2VT'}
         </p>
         <p>
           {t('Network')} · {t(navigator.onLine ? 'Online' : 'Offline')}
           <br />
           {txt(s.phase)} {txt(s.error || s.connectionWarning || s.note)}
         </p>
-        {groups.map(([name, ...keys]) => (
+        {sections.map(([name, ...keys]) => (
           <section key={name}>
             <h3>{txt(name)}</h3>
             {name === 'Input and capture' && (
@@ -855,6 +863,27 @@ function App() {
                         <Locale />
                       </section>
                       <section>
+                        <h3 id="engine-label">{t('Translation engine')}</h3>
+                        <div className="engine-options" role="group" aria-labelledby="engine-label">
+                          {(['v2vt', 'stt'] as const).map((engine) => (
+                            <button
+                              key={engine}
+                              aria-pressed={s.engine === engine}
+                              disabled={s.engineLocked || (engine === 'stt' && !s.config.sttPairs?.length)}
+                              onClick={() => s.selectEngine(engine)}
+                            >
+                              {s.engine === engine && <Check size={16} />}
+                              {engine === 'stt' ? 'Agora STT' : 'Agora V2VT'}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="engine-note">
+                          {t(s.engineLocked ? 'Switch engines when idle.' :
+                            !s.config.sttPairs?.length ? 'STT is unavailable.' :
+                            'STT supports English (US) to Simplified Chinese.')}
+                        </p>
+                      </section>
+                      <section>
                         <h3>{t('Microphone')}</h3>
                         <InputSelector />
                         {!s.devices.some((d) => d.label) && (
@@ -891,7 +920,7 @@ function App() {
                                 : t('Translation is not configured. You can still test the microphone.')}
                         </p>
                         <div className="group">
-                          <button onClick={() => void s.checkConfig()}>
+                          <button disabled={s.checked === 'Checking…'} onClick={() => void s.checkConfig()}>
                             <RotateCw />
                             {t('Check connection')}
                           </button>
@@ -909,7 +938,7 @@ function App() {
                           </button>
                           {s.config.local && s.config.configured && (
                             <button disabled={locked} onClick={() => begin('link')}>
-                              {t('Check RTC + RTM')}
+                              {t(s.engine === 'stt' ? 'Check RTC' : 'Check RTC + RTM')}
                             </button>
                           )}
                         </div>

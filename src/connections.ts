@@ -14,11 +14,12 @@ export type Timeline = {
   gapKinds?: GapKind[]
 }
 
-// Called only after both connections have been established. A transition without
+// Called only after the engine has connected. A transition without
 // a confirmed disconnect or a confirmed recovery must leave the timeline alone.
-export function connectionState(online: boolean, rtc: string, rtm: string): Disconnect | 'connected' | undefined {
+export function connectionState(online: boolean, rtc: string, rtm?: string): Disconnect | 'connected' | undefined {
   if (!online) return 'offline'
   const audio = ['DISCONNECTED', 'RECONNECTING', 'CONNECTING'].includes(rtc)
+  if (rtm === undefined) return audio ? 'rtc' : rtc === 'CONNECTED' ? 'connected' : undefined
   const captions = ['DISCONNECTED', 'CONNECTING', 'SUSPENDED', 'FAILED'].includes(rtm)
   if (audio && captions) return 'both'
   if (audio) return 'rtc'

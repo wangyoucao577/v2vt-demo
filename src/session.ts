@@ -1,7 +1,7 @@
 import { Microphone } from './input.ts'
 import { connectionLabels, connectionState, recordConnection } from './connections.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
-import { defaultPairs, isPair, type Config } from './contract.ts'
+import { defaultPairs, isPair, type Config, type Engine } from './contract.ts'
 import {
   inputStatus,
   merge,
@@ -37,6 +37,7 @@ export class Session {
   error = ''
   note = ''
   connectionWarning = ''
+  engine: Engine = preference('engine') === 'stt' ? 'stt' : 'v2vt'
   source = preference('source', 'en-US')
   target = preference('target', 'zh-CN')
   device = preference('device')
@@ -110,8 +111,32 @@ export class Session {
   get interrupted() {
     return !!this.summary?.interrupted && !this.active && !this.stopping
   }
+  get pairs() {
+    return this.engine === 'stt' ? this.config.sttPairs ?? [] : this.config.pairs
+  }
   get validPair() {
-    return isPair(this.config.pairs, this.source, this.target)
+    return isPair(this.pairs, this.source, this.target)
+  }
+  get engineLocked() {
+    return this.configPending || this.active || this.busy || this.stopping || this.pendingStop ||
+      this.interrupted || this.switching || this.sdkCheck === 'Checking…' || this.checked === 'Checking…'
+  }
+  private selectDirection() {
+    if (this.engine === 'v2vt') {
+      this.source = preference('source', 'en-US')
+      this.target = preference('target', 'zh-CN')
+    }
+    if (!this.validPair && this.pairs.length) [this.source, this.target] = this.pairs[0]
+  }
+  selectEngine(engine: Engine) {
+    if (this.engineLocked || engine === this.engine || (engine === 'stt' && !this.config.sttPairs?.length)) return
+    this.engine = engine
+    remember('engine', engine)
+    this.selectDirection()
+    this.checked = this.sdkCheck = this.error = this.note = ''
+    this.metrics = {}
+    this.firstNoCaptions = undefined
+    this.notify()
   }
   get stats() {
     const f = this.input.facts
@@ -241,7 +266,7 @@ export class Session {
       this.notify()
       this.config = await control<Config>('config', '')
       this.configPending = false
-      if (!this.validPair) [this.source, this.target] = this.config.pairs[0]
+      this.selectDirection()
       await Promise.all([this.list(), this.refresh()])
       const run = this.history.find((r) => r.id === last)
       if (!run) return
@@ -280,6 +305,11 @@ export class Session {
     const { run, rows } = await readRun(id)
     if (!run) throw new Problem('Unable to load this record')
     this.summary = run
+    if (!run.ended || run.interrupted || run.stop === 'pending') {
+      this.engine = run.engine ?? 'v2vt'
+      this.source = run.source
+      this.target = run.target ?? 'zh-CN'
+    }
     this.rows = new Map(rows.map((row) => [row.key, row]))
     this.changes++
     this.phase = run.interrupted ? 'Interrupted' : 'Previous local record'
@@ -312,7 +342,7 @@ export class Session {
         this.checked = 'Not configured'
         return
       }
-      const p = await control<{ http: number; reason: string }>('probe', randomId())
+      const p = await control<{ http: number; reason: string }>('probe', randomId(), { engine: this.engine })
       this.checked =
         p.http === 200 && p.reason === 'LIST_AVAILABLE' ? 'Connection verified' : 'Check failed'
     } catch {
@@ -332,7 +362,7 @@ export class Session {
         this.log(issue)
         throw new Problem(issue)
       }
-      const { RTC } = await sdkModules()
+      const { RTC } = await sdkModules(this.engine)
       if (this.revision !== rev) return
       const client = createRtc(RTC)
       try {
@@ -342,7 +372,7 @@ export class Session {
       }
       if (this.revision !== rev) return
       this.metrics.sdk = RTC.VERSION
-      this.sdkCheck = 'RTC and RTM loaded'
+      this.sdkCheck = this.engine === 'stt' ? 'RTC loaded' : 'RTC and RTM loaded'
       if (this.error.startsWith('Loading SDKs · ') || this.error.startsWith('WebRTC ')) this.error = ''
     } catch (e) {
       if (this.revision !== rev) return
@@ -418,7 +448,7 @@ export class Session {
     const link = this.transport
     if (!link || !record) return
     const { RTC, RTM } = link.metrics
-    const state = connectionState(navigator.onLine, String(RTC), String(RTM))
+    const state = connectionState(navigator.onLine, String(RTC), record.engine === 'stt' ? undefined : String(RTM))
     if (!state) return
     const cause = state === 'connected' ? undefined : state
     const message = cause ? connectionLabels[cause] : ''
@@ -560,7 +590,9 @@ export class Session {
     if (this.active || this.busy || this.stopping || this.store.unsaved || this.switching || this.failed)
       return
     if ((mode === 'live' && !this.config.enabled) || (mode !== 'mic' && !this.config.configured)) return
-    if (!resume && mode === 'live' && !this.validPair) {
+    const prior = resume ? this.history.find((r) => r.id === resume) : undefined
+    const engine = resume ? prior?.engine ?? 'v2vt' : this.engine
+    if (mode !== 'mic' && ((!resume && !this.validPair) || (engine === 'stt' && !this.config.sttPairs?.length))) {
       this.error = 'This language pair is unavailable.'
       this.notify()
       return
@@ -577,6 +609,12 @@ export class Session {
     const rev = ++this.revision
     const current = () => rev === this.revision && this.active
     this.mode = mode
+    if (prior) {
+      this.engine = engine
+      this.source = prior.source
+      this.target = prior.target ?? 'zh-CN'
+      this.checked = ''
+    }
     this.sdkCheck = ''
     this.note = this.error = ''
     this.active = true
@@ -609,7 +647,7 @@ export class Session {
       const loading =
         mode === 'mic'
           ? undefined
-          : sdkModules().then(
+          : sdkModules(engine).then(
               (modules) => ({ modules, elapsed: Math.round(performance.now() - this.startTime) }),
               (error: unknown) => ({ error }),
             )
@@ -651,6 +689,7 @@ export class Session {
           if (!old.run || old.run.stop === 'pending' || (old.run.ended && !old.run.interrupted))
             throw new Problem('Previous task not confirmed')
           record = old.run
+          if ((record.engine ?? 'v2vt') !== engine) throw new Problem('Previous task not confirmed')
           if (record.createdRemote) {
             const previous = await control('status', record.runId || id)
             if (!current()) return
@@ -681,6 +720,7 @@ export class Session {
           record = {
             id,
             runId,
+            engine,
             epoch: 1,
             started: Date.now(),
             source: this.source,
@@ -706,10 +746,11 @@ export class Session {
         usingExisting ? 'resume' : 'prepare',
         runId,
         usingExisting
-          ? { epoch: this.summary?.epoch, claim: randomId() }
-          : { source: this.source, target: this.target },
+          ? { engine, epoch: this.summary?.epoch, claim: randomId() }
+          : { engine, source: this.source, target: this.target },
       )
       if (!current()) return
+      if ((ticket.engine ?? 'v2vt') !== engine) throw new Problem('Previous task not confirmed')
       if (this.summary && mode === 'live') {
         this.summary.epoch = ticket.epoch
         if (usingExisting) {
@@ -733,10 +774,10 @@ export class Session {
           if (current()) this.syncConnection()
         },
       ))
-      await link.connect(ticket, mic.track!, sdk.modules)
+      await link.connect(ticket, mic.track!, sdk.modules, {run:runId, source:this.source, target:this.target})
       if (!current()) return
       if (mode === 'link') {
-        this.setPhase('RTC and RTM check')
+        this.setPhase(engine === 'stt' ? 'RTC check' : 'RTC and RTM check')
         return
       }
       const readyBy = performance.now() + 3000
@@ -911,8 +952,10 @@ export class Session {
     const link = this.transport,
       summary = this.mode === 'live' && this.unlock ? this.summary : undefined
     const shouldStop = summary && this.metrics.remote !== undefined
+    // Allow the STT bot to flush the last utterance while the RTC receiver is still joined.
     const remote = shouldStop
-      ? this.finish(this.currentId, summary.epoch)
+      ? (summary.engine === 'stt' && link ? wait(1200) : Promise.resolve()).then(() =>
+          this.finish(this.currentId, summary.epoch))
       : Promise.resolve('Not started')
     if (summary) {
       summary.ended = Date.now()

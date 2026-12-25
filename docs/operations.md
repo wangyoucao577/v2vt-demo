@@ -38,6 +38,12 @@ Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN`
 - Keep production bindings out of [Previews Base](https://developers.cloudflare.com/workers/previews/configuration/#secrets). New previews copy its secrets. Removing a base secret does not remove it from existing previews. Inspect any existing previews separately before proceeding. If a production credential was accessible to a preview, keep publication paused and have the owner revoke or rotate the affected credential.
 - Keep **Preview URLs** disabled. The protected release enables only the canonical production hostname. Verify that no custom routes expose an alternate entry point. Enable the production service only with owner approval. The automatic health check does not start a translation.
 
+## STT prerequisites
+
+For the STT option, enable [Real-Time Speech-to-Text](https://docs.agora.io/en/realtime-media/speech-to-text/get-started/quickstart) on the same Agora project. The Worker uses the existing project bindings to issue RTC credentials for the STT 7.x API. The live-service switch applies to both engines. A configured Worker advertises the supported direction without starting a task. **Check connection** checks the selected engine's list API. It cannot confirm audio delivery or translation quality.
+
+STT incurs [transcription and translation charges](https://docs.agora.io/en/realtime-media/speech-to-text/reference/pricing). The application uses one target and one input language. No cloud caption recording is requested. For a pending stop, use **Check stop** on the original record before starting another session.
+
 ## Manage GitHub access
 
 1. Open the Worker's **Settings → Runtime variables and secrets → Production**. Add or edit `ALLOWED_GITHUB_USERS` as a **Secret**. Leave **Previews** unchecked. Keep `OWNER_GITHUB_ID` unchanged.
