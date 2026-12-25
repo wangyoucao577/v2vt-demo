@@ -423,6 +423,10 @@
       {
         "level": "L1",
         "ref": "f18-default-small-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f18-text-scales-01"
       }
     ]
   },

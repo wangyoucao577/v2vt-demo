@@ -18,6 +18,10 @@ Use Node 24, npm and a current installation of Google Chrome.
 
 **Original** and **Translation** can be shown together or independently. Both sides are saved even when hidden. Scroll back to read earlier lines and select **Back to latest** to follow the speaker again. **Stop Translation** releases the microphone immediately and checks remote termination separately.
 
+In **Settings**, choose the interface language and adjust the interface text size from 75% to 125%. Use **Aa** in the toolbar to size captions separately. Both preferences are saved in this browser.
+
+On desktop, drag the sidebar divider to resize it or double-click to restore its automatic width. With the divider focused, use the arrow keys to resize and Enter to reset. The sidebar button at the top left hides or restores the sidebar.
+
 On desktop, open **Diagnostics** at the top right. On a phone, open the menu first. In **History**, select **⋯** beside a record to rename it or delete it without opening it. Deleting a finished record requires confirmation and removes its captions from this browser.
 
 ## Data and limitations

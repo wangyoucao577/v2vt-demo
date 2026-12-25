@@ -120,7 +120,7 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         display: ['Original', 'Translation'],
         original: true,
         translation: true,
-        textSize: 'Small',
+        textSize: 'Small · 85%',
         direction: ['English (US)', 'Chinese (Simplified)'],
         source: 'en-US',
         target: 'zh-CN',
@@ -140,11 +140,11 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         const original = page.getByLabel('Original', { exact: true })
         const size = page.getByLabel('Text size')
         await original.uncheck()
-        await size.selectOption({ label: 'Standard' })
+        await size.selectOption({ label: 'Standard · 100%' })
         await page.reload()
         await page.getByText('Allow microphone access when prompted.', { exact: true }).waitFor()
         assert.equal(await original.isChecked(), false)
-        assert.equal(await size.locator('option:checked').textContent(), 'Standard')
+        assert.equal(await size.locator('option:checked').textContent(), 'Standard · 100%')
         assert.equal(await page.getByLabel('Translation', { exact: true }).isChecked(), true)
       }
       assert.deepEqual(unexpected, [])
