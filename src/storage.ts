@@ -1,9 +1,11 @@
+import type { Engine } from './contract.ts'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { protectStorage, type Row } from './core.ts'
 import type { Timeline } from './connections.ts'
 
 export type Summary = Timeline & {
   id: string
+  engine?: Engine
   source: string
   target?: string
   started: number

@@ -1,3 +1,4 @@
+import type { Engine } from './contract.ts'
 import type { Run } from '../worker/lifecycle.ts'
 export type Ticket = {
   appId: string
@@ -5,14 +6,15 @@ export type Ticket = {
   uid: number
   agent: number
   rtc: string
-  rtm: string
+  engine?: Engine
+  rtm?: string
   epoch: number
 }
 export class Problem extends Error {}
 export async function control<T = Run>(
   op: string,
   id: string,
-  options: { source?: string; target?: string; epoch?: number; claim?: string } = {},
+  options: { engine?: Engine; source?: string; target?: string; epoch?: number; claim?: string } = {},
 ): Promise<T> {
   const cancel = new AbortController()
   const deadline = setTimeout(() => cancel.abort(), 18000)

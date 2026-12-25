@@ -1,3 +1,5 @@
+export type Engine = 'v2vt' | 'stt'
+export const sttPairs = [['en-US', 'zh-CN']]
 export const defaultPairs = [
   ['en-US', 'zh-CN'],
   ['auto', 'zh-CN'],
@@ -10,6 +12,7 @@ export type Config = {
   enabled: boolean
   provider: boolean
   pairs: string[][]
+  sttPairs?: string[][]
   local?: boolean
   github?: boolean
 }

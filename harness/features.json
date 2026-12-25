@@ -337,6 +337,10 @@
       {
         "level": "L1",
         "ref": "f13-peer-availability-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-stt-simulated-01"
       }
     ]
   },

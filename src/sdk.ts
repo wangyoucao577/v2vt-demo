@@ -4,7 +4,7 @@ import { Problem } from './api.ts'
 
 type RTC = typeof import('agora-rtc-sdk-ng').default
 type RTM = typeof import('agora-rtm-sdk').default
-export type Modules = { RTC: RTC; RTM: RTM['RTM'] }
+export type Modules = { RTC: RTC; RTM?: RTM['RTM'] }
 const vendor = window as Window & { AgoraRTC?: RTC; AgoraRTM?: RTM }
 
 // The RTC SDK constructs a peer while evaluating the script, before its own
@@ -85,36 +85,49 @@ function setup<T>(stage: string, run: () => T) {
 }
 
 // Fetch in parallel, but RTM must see the initialized RTC global when it executes.
+let rtcReady: Promise<RTC> | undefined
 let ready: Promise<Modules> | undefined
-let initializedRtc: RTC | undefined
+
+async function loadRtc() {
+  await download('RTC', rtcAsset)
+  const RTC = vendor.AgoraRTC
+  if (!RTC?.createClient) throw new Problem('RTC SDK export missing')
+  setup('RTC log level', () => RTC.setLogLevel(4))
+  setup('RTC log upload', () => RTC.disableLogUpload())
+  if (!setup('RTC browser check', () => RTC.checkSystemRequirements()))
+    throw new Problem('SDK compatibility check failed')
+  return RTC
+}
+function rtcModule() {
+  return (rtcReady ??= loadRtc().catch((error) => {
+    rtcReady = undefined
+    throw error
+  }))
+}
+
 async function load(): Promise<Modules> {
   const preload = document.createElement('link')
   preload.rel = 'preload'
   preload.as = 'script'
   preload.href = rtmAsset
-  if (!initializedRtc && new URL(preload.href).origin === location.origin)
+  if (!rtcReady && new URL(preload.href).origin === location.origin)
     document.head.appendChild(preload)
   try {
-    if (!initializedRtc) {
-      await download('RTC', rtcAsset)
-      const RTC = vendor.AgoraRTC
-      if (!RTC?.createClient) throw new Problem('RTC SDK export missing')
-      setup('RTC log level', () => RTC.setLogLevel(4))
-      setup('RTC log upload', () => RTC.disableLogUpload())
-      if (!setup('RTC browser check', () => RTC.checkSystemRequirements()))
-        throw new Problem('SDK compatibility check failed')
-      initializedRtc = RTC
-    }
+    const RTC = await rtcModule()
     await download('RTM', rtmAsset)
     const RTM = vendor.AgoraRTM?.RTM
     if (typeof RTM !== 'function') throw new Problem('RTM SDK export missing')
-    return { RTC: initializedRtc, RTM }
+    return { RTC, RTM }
   } finally {
     preload.remove()
   }
 }
 
-export function sdkModules() {
+export async function sdkModules(engine: 'v2vt' | 'stt' = 'v2vt'): Promise<Modules> {
+  if (engine === 'stt') {
+    if (typeof DecompressionStream !== 'function') throw new Problem('This browser cannot decode STT captions.')
+    return { RTC: await rtcModule() }
+  }
   return (ready ??= load().catch((error) => {
     ready = undefined
     throw error

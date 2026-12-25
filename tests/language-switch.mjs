@@ -104,11 +104,12 @@ export async function checkLanguageSwitch(browser, url, mockRoute, dir) {
       await dialog.getByLabel('Interface language').waitFor()
       const after = await headings()
       await capture(page, dir, name + '-settings', { before, after })
-      assert.deepEqual(before, ['设置', '界面语言', '简体中文', '麦克风', '服务连接', '隐私'])
+      assert.deepEqual(before, ['设置', '界面语言', '简体中文', '同传引擎', '麦克风', '服务连接', '隐私'])
       assert.deepEqual(after, [
         'Settings',
         'Interface language',
         'English',
+        'Translation engine',
         'Microphone',
         'Service connection',
         'Privacy',

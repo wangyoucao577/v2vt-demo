@@ -2,6 +2,7 @@ import type { IAgoraRTCClient, ILocalAudioTrack } from 'agora-rtc-sdk-ng'
 import type { RTMClient, RTMEvents } from 'agora-rtm-sdk'
 import { Problem, type Ticket } from './api.ts'
 import { captionFrom, type Caption } from './core.ts'
+import { decodeStt, type Scope } from './stt.ts'
 import type { Modules } from './sdk.ts'
 
 export type Stats = Record<string, string | number>
@@ -35,6 +36,9 @@ export class Transport {
   private source?: typeof import('agora-rtc-sdk-ng').default
   private ended = false
   private active = false
+  private stt = false
+  private decoding = Promise.resolve()
+  private queued = 0
   private channel = ''
   private agent = ''
   private stream = ''
@@ -92,22 +96,58 @@ export class Transport {
         this.metrics.filter = 'speaker'
         return
       }
-      this.count(event.side)
-      if (event.final) this.count(event.side + 'Final')
-      this.lastMessage = performance.now()
-      this.metrics.lastCaptionAt = event.received
-      if (event.side === 'original') this.lastOriginal = this.lastMessage
-      else this.lastTranslation = this.lastMessage
-      this.accept(event)
+      this.deliver(event)
     } catch {
       this.count('invalid')
     }
+  }
+  private deliver(event: Caption) {
+    this.count(event.side)
+    if (event.final) this.count(event.side + 'Final')
+    this.lastMessage = performance.now()
+    this.metrics.lastCaptionAt = event.received
+    if (event.side === 'original') this.lastOriginal = this.lastMessage
+    else this.lastTranslation = this.lastMessage
+    this.accept(event)
+  }
+  private receiveStt(scope: Scope, sender: string | number, bytes: Uint8Array) {
+    if (this.ended) return
+    this.count('messages')
+    if (String(sender) !== this.agent) {
+      this.count('filtered')
+      this.metrics.filter = 'publisher'
+      return
+    }
+    if (bytes.length > 65536 || this.queued >= 64) {
+      this.count('invalid')
+      return
+    }
+    const received = Date.now()
+    this.queued++
+    // Decompression is asynchronous. Preserve the order of interim updates.
+    this.decoding = this.decoding.then(async () => {
+      try {
+        const event = await decodeStt(bytes, scope, received)
+        if (this.ended) return
+        if (event) this.deliver(event)
+        else this.count('filtered')
+      } catch {
+        this.count('invalid')
+      } finally {
+        this.queued--
+      }
+    })
   }
   private state = (e: RTMEvents.LinkStateEvent) => {
     this.metrics.RTM = e.currentState
     this.connectionChanged()
   }
-  async connect(t: Ticket, track: MediaStreamTrack, { RTC, RTM }: Modules) {
+  async connect(
+    t: Ticket,
+    track: MediaStreamTrack,
+    { RTC, RTM }: Modules,
+    scope: Pick<Scope, 'source' | 'target' | 'run'>,
+  ) {
     if (this.ended) return
     this.source = RTC
     const m = this.metrics
@@ -124,31 +164,40 @@ export class Transport {
     rtc.on('token-privilege-will-expire', this.expires)
     rtc.on('token-privilege-did-expire', this.expires)
     rtc.on('network-quality', (q) => (m.uplinkQuality = q.uplinkNetworkQuality))
-    this.report('Initializing RTM')
-    const rtm = (this.link = initialize(
-      () => new RTM(t.appId, this.stream, { logUpload: false, logLevel: 'none' }),
-    ))
-    rtm.addEventListener('message', this.message)
-    rtm.addEventListener('tokenPrivilegeWillExpire', this.expires)
-    rtm.addEventListener('linkState', this.state)
-    this.report('Signing in to RTM')
-    const login = performance.now()
-    await within(
-      rtm.login({ token: t.rtm }).then(async () => {
-        if (this.ended) await rtm.logout().catch(() => {})
-      }),
-      12000,
-      'RTM login',
-    )
-    if (this.ended) return
-    m.loginMs = Math.round(performance.now() - login)
-    m.RTM = 'CONNECTED'
-    this.report('Subscribing to captions')
-    const sub = performance.now()
-    await within(rtm.subscribe(t.channel), 10000, 'RTM subscription')
-    if (this.ended) return
-    m.subscription = 'Active'
-    m.subscribeMs = Math.round(performance.now() - sub)
+    this.stt = t.engine === 'stt'
+    if (this.stt) {
+      delete m.RTM
+      delete m.subscription
+      const receiver = { ...scope, bot: t.agent, uid: t.uid, channel: t.channel }
+      rtc.on('stream-message', (uid, bytes) => this.receiveStt(receiver, uid, bytes))
+    } else {
+      if (!RTM || !t.rtm) throw new Problem('Session expired')
+      this.report('Initializing RTM')
+      const rtm = (this.link = initialize(
+        () => new RTM(t.appId, this.stream, { logUpload: false, logLevel: 'none' }),
+      ))
+      rtm.addEventListener('message', this.message)
+      rtm.addEventListener('tokenPrivilegeWillExpire', this.expires)
+      rtm.addEventListener('linkState', this.state)
+      this.report('Signing in to RTM')
+      const login = performance.now()
+      await within(
+        rtm.login({ token: t.rtm }).then(async () => {
+          if (this.ended) await rtm.logout().catch(() => {})
+        }),
+        12000,
+        'RTM login',
+      )
+      if (this.ended) return
+      m.loginMs = Math.round(performance.now() - login)
+      m.RTM = 'CONNECTED'
+      this.report('Subscribing to captions')
+      const sub = performance.now()
+      await within(rtm.subscribe(t.channel), 10000, 'RTM subscription')
+      if (this.ended) return
+      m.subscription = 'Active'
+      m.subscribeMs = Math.round(performance.now() - sub)
+    }
     this.report('Joining RTC')
     const join = performance.now()
     await within(
@@ -163,7 +212,10 @@ export class Transport {
     m.RTC = rtc.connectionState
     this.report('Publishing microphone')
     const pub = performance.now()
-    this.local = RTC.createCustomAudioTrack({ mediaStreamTrack: track, encoderConfig: 'speech_standard' })
+    this.local = RTC.createCustomAudioTrack({
+      mediaStreamTrack: track,
+      encoderConfig: 'speech_standard',
+    })
     await within(rtc.publish(this.local), 12000, 'RTC publish')
     if (this.ended) return
     this.active = true
@@ -171,10 +223,21 @@ export class Transport {
     m.publishMs = Math.round(performance.now() - pub)
   }
   async renew(t: Ticket) {
-    if (this.ended || !this.link || !this.client || this.channel !== t.channel) return
+    if (this.ended || !this.client) return
+    if (
+      this.channel !== t.channel ||
+      this.stt !== (t.engine === 'stt') ||
+      String(t.uid) !== this.stream ||
+      String(t.agent) !== this.agent
+    )
+      throw new Problem('Session expired')
     if (this.client.connectionState === 'DISCONNECTED' || this.metrics.RTM === 'FAILED')
       throw new Problem('Session expired')
-    await Promise.all([this.client.renewToken(t.rtc), this.link.renewToken(t.rtm)])
+    if (this.stt) await this.client.renewToken(t.rtc)
+    else {
+      if (!this.link || !t.rtm) throw new Problem('Session expired')
+      await Promise.all([this.client.renewToken(t.rtc), this.link.renewToken(t.rtm)])
+    }
     this.count('renewals')
   }
   async replace(track: MediaStreamTrack) {
@@ -224,12 +287,24 @@ export class Transport {
     const t = this.local
     this.local = undefined
     const rtc = this.client
-    const begin = performance.now()
     if (t) {
+      if (this.stt && rtc && !this.ended) {
+        // Stay in RTC briefly for final captions after microphone capture ends.
+        try {
+          await within(rtc.unpublish(t), 1500, 'Unpublish')
+        } catch {
+          this.count('unpublishErrors')
+        }
+      }
       t.close()
       this.metrics.publication = 'Closed'
     }
+    if (!this.stt) await this.leaveRtc()
+  }
+  private async leaveRtc() {
+    const rtc = this.client
     if (!rtc) return
+    const begin = performance.now()
     try {
       await rtc.leave()
       this.metrics.RTC = rtc.connectionState
@@ -239,6 +314,10 @@ export class Transport {
     }
   }
   async close() {
+    if (this.stt) {
+      this.client?.removeAllListeners()
+      await this.decoding
+    }
     this.ended = true
     const link = this.link
     this.link = undefined
@@ -246,7 +325,7 @@ export class Transport {
     link?.removeEventListener('tokenPrivilegeWillExpire', this.expires)
     link?.removeEventListener('linkState', this.state)
     const results = await Promise.allSettled([
-      this.unpublish(),
+      this.unpublish().then(() => (this.stt ? this.leaveRtc() : undefined)),
       (async () => {
         if (!link) return
         const begin = performance.now()

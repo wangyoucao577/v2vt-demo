@@ -10,6 +10,7 @@ import { checkScrolling } from './scrolling.mjs'
 import { checkSettings } from './settings.mjs'
 import { checkGapRecovery } from './gap-recovery.mjs'
 import { checkStartupFailures } from './sdk-startup.mjs'
+import { checkSttIntegration } from './stt-integration.mjs'
 import { checkSttDemo } from './stt-browser.mjs'
 import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
@@ -41,12 +42,14 @@ const api={
   createClient:()=>({
     connectionState:'DISCONNECTED',
     on(event,fn){
+      if(event==='stream-message') window.sendData=fn
+      if(event==='token-privilege-will-expire') window.expireRtc=fn
       if(event==='connection-state-change')
         window.setRtcState=state=>{this.connectionState=state;fn(state)}
     },
-    removeAllListeners(){window.setRtcState=undefined},
+    removeAllListeners(){window.setRtcState=window.sendData=window.expireRtc=undefined},
     async join(){window.setRtcState('CONNECTING');window.setRtcState('CONNECTED')},
-    async publish(){this.started=performance.now()},async unpublish(){},async renewToken(){},
+    async publish(){this.started=performance.now()},async unpublish(){},async renewToken(){window.renewedRtc=true},
     async leave(){if(window.setRtcState)window.setRtcState('DISCONNECTED')},getLocalAudioStats(){
       const ms=performance.now()-this.started
       return {sendBytes:Math.floor(2*ms),sendBitrate:16000,sendPackets:Math.floor(ms/20)}
@@ -250,6 +253,7 @@ const size = async (width, height) => {
 }
 try {
   await checkSttDemo(browser)
+  await checkSttIntegration(browser, url, mockRoute)
   await checkDefaultLanguage(browser, url, screenshots)
   await checkLanguageSwitch(browser, url, mockRoute, screenshots)
   await checkLanguagePreference(url, mockRoute, screenshots)

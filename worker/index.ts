@@ -5,7 +5,7 @@ import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from
 import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
 import { profile } from './profile.ts'
-import { supportedPairs, isPair } from '../src/contract.ts'
+import { supportedPairs, isPair, sttPairs, type Engine } from '../src/contract.ts'
 
 const { RtcRole, RtcTokenBuilder, RtmTokenBuilder, ConvoAITokenBuilder } = agora
 
@@ -100,6 +100,7 @@ export default {
         enabled: isLive(env),
         provider: hasService(env),
         pairs: pairs(env),
+        sttPairs: valid(env) && hasService(env) ? sttPairs : undefined,
         local,
         github: github && user,
       })
@@ -115,7 +116,8 @@ export default {
       return reply({}, 400)
     }
     if (!validId(data?.id)) return reply({}, 400)
-    const { id, source, target, claim, epoch } = data
+    const { id, source, target, claim, epoch, engine } = data
+    if (engine !== undefined && engine !== 'v2vt' && engine !== 'stt') return reply({}, 400)
     if (claim !== undefined && !validId(claim)) return reply({}, 400)
     if (
       !local &&
@@ -126,7 +128,7 @@ export default {
     const stub = env.RUNS.get(env.RUNS.idFromName(actor.subject ? actor.subject + ':' + id : id))
     return stub.fetch('https://task.internal/api/' + op, {
       method: 'POST',
-      body: JSON.stringify({ id, source, target, claim, epoch, test: actor.role === 'test' }),
+      body: JSON.stringify({ id, source, target, claim, epoch, engine, test: actor.role === 'test' }),
     })
   },
 }
@@ -145,7 +147,9 @@ export class Session {
     const { AGORA_APP_ID: app, AGORA_APP_CERTIFICATE: cert } = this.env
     try {
       const ttl = r.test === false ? 86400 : r.testWindow === 'continuous-60' ? 3900 : 900
-      const token = ConvoAITokenBuilder.buildToken(app, cert, r.channel, String(r.agent), ttl, ttl)
+      const token = r.engine === 'stt'
+        ? RtcTokenBuilder.buildTokenWithUid(app, cert, r.channel, r.agent, RtcRole.PUBLISHER, ttl, ttl)
+        : ConvoAITokenBuilder.buildToken(app, cert, r.channel, String(r.agent), ttl, ttl)
       return await request(op, r, app, token, this.env.SERVICE_PROFILE)
     } catch (error) {
       const e = error as { name?: string; message?: string }
@@ -245,6 +249,7 @@ export class Session {
       r.lastState = result.state
       r.started ??= result.started
       if (confirm(r, result, Date.now())) r.reason = undefined
+      else if (r.engine === 'stt' && result.state === 'FAILED') stopIntent(r, Date.now())
       else if (!r.requested) r.phase = 'running'
     } else r.reason = result.reason || 'STATUS_UNCONFIRMED'
   }
@@ -253,12 +258,14 @@ export class Session {
     const {
       id,
       source,
+      engine,
       target = 'zh-CN',
       epoch,
       claim,
       test,
     } = (await req.json()) as {
       id: string
+      engine?: Engine
       source?: string
       target?: string
       epoch?: number
@@ -271,13 +278,15 @@ export class Session {
       const now = Date.now()
       if (!run) {
         if (!['prepare', 'stop', 'probe'].includes(op)) return reply({}, 404)
-        if (op === 'prepare' && (!valid(env) || !isPair(pairs(env), source || '', target)))
+        const directions = engine === 'stt' ? sttPairs : pairs(env)
+        if (op === 'prepare' && (!valid(env) || !isPair(directions, source || '', target)))
           return reply({}, 422)
         const uid = (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000) + 100000
         // Client request IDs are scoped to a user, provider names are project-wide.
         const channel = 'ty' + crypto.randomUUID().replaceAll('-', '')
         run = {
           id,
+          engine: engine ?? 'v2vt',
           name: channel,
           channel,
           source: source || 'en-US',
@@ -294,6 +303,10 @@ export class Session {
       }
       const r = run
       r.epoch ??= 1
+      // Missing engine on older records and prepare requests always means V2VT.
+      r.engine ??= 'v2vt'
+      if ((op === 'prepare' || engine !== undefined) && (engine ?? 'v2vt') !== r.engine)
+        return reply({}, 409)
       if (
         !['status', 'audit', 'reconcile'].includes(op) &&
         epoch !== undefined &&
@@ -337,6 +350,8 @@ export class Session {
           900,
           900,
         )
+        if (r.engine === 'stt')
+          return reply({ rtc, engine: r.engine, epoch: r.epoch, appId, channel: r.channel, uid: r.uid, agent: r.agent })
         const rtm = RtmTokenBuilder.buildToken(appId, cert, String(r.uid), 900)
         return reply({ rtc, rtm, epoch: r.epoch, appId, channel: r.channel, uid: r.uid, agent: r.agent })
       }
