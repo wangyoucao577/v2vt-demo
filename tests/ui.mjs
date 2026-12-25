@@ -1,3 +1,4 @@
+import { checkVocabulary } from './vocabulary.mjs'
 import { checkSidebar } from './sidebar.mjs'
 import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
@@ -410,6 +411,7 @@ try {
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSidebar(browser, url, mockRoute)
+  await checkVocabulary(browser, url, mockRoute)
   await checkSettings(browser, url, mockRoute, screenshots)
   await checkRecordActions(browser, url, mockRoute)
   await checkLocalInput(browser, url, screenshots)

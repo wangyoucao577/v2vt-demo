@@ -5,8 +5,9 @@ import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from
 import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
 import { profile } from './profile.ts'
+import { validVocabulary, type Vocabulary } from '../src/vocabulary.ts'
 import { validDirection } from '../src/languages.ts'
-import { supportedPairs, sttPairs, type Engine } from '../src/contract.ts'
+import { startBodyBytes, supportedPairs, sttPairs, type Engine } from '../src/contract.ts'
 
 const { RtcRole, RtcTokenBuilder, RtmTokenBuilder, ConvoAITokenBuilder } = agora
 
@@ -42,6 +43,31 @@ const commands = [
 ]
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const pairs = (env: Env) => supportedPairs(profile(env.SERVICE_PROFILE)?.pairs)
+
+// Separate local dictionaries by the signed account, including after a username change.
+async function vocabularyScope(subject: string) {
+  const input = new TextEncoder().encode('tingyi-vocabulary|' + subject)
+  const digest = await crypto.subtle.digest('SHA-256', input)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function readBody(req: Request, limit: number) {
+  if (Number(req.headers.get('Content-Length')) > limit) return
+  const reader = req.body?.getReader()
+  if (!reader) return ''
+  const decoder = new TextDecoder()
+  let body = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return body + decoder.decode()
+    limit -= value.byteLength
+    if (limit < 0) {
+      await reader.cancel()
+      return
+    }
+    body += decoder.decode(value, { stream: true })
+  }
+}
 
 export default {
   async fetch(req: Request, env: Env) {
@@ -96,6 +122,7 @@ export default {
       const user = actor.role === 'owner' || actor.role === 'member'
       const diagnostics = user && url.searchParams.get('diagnostics') === '1'
       return reply({
+        vocabularyScope: user ? await vocabularyScope(actor.subject) : undefined,
         appId: diagnostics && valid(env) ? env.AGORA_APP_ID : undefined,
         configured: valid(env),
         enabled: isLive(env),
@@ -107,9 +134,8 @@ export default {
       })
     }
     if (!commands.includes(op) || (!local && ['audit', 'reconcile'].includes(op))) return reply({}, 404)
-    if (Number(req.headers.get('Content-Length')) > 2048) return reply({}, 413)
-    const body = await req.text()
-    if (body.length > 2048) return reply({}, 413)
+    const body = await readBody(req,op === 'start' ? startBodyBytes : 2048)
+    if (body === undefined) return reply({}, 413)
     let data
     try {
       data = JSON.parse(body)
@@ -117,7 +143,12 @@ export default {
       return reply({}, 400)
     }
     if (!validId(data?.id)) return reply({}, 400)
-    const { id, source, target, claim, epoch, engine } = data
+    const { id, source, target, claim, epoch, engine, vocabulary } = data
+    if (vocabulary !== undefined) {
+      if (op !== 'start' || !engine || !validVocabulary(vocabulary,engine)) return reply({},400)
+      const scope = local ? 'local' : await vocabularyScope(actor.subject)
+      if ((!local && actor.role === 'test') || data.vocabularyScope !== scope) return reply({},403)
+    }
     if (engine !== undefined && engine !== 'v2vt' && engine !== 'stt') return reply({}, 400)
     if (claim !== undefined && !validId(claim)) return reply({}, 400)
     if (
@@ -129,7 +160,7 @@ export default {
     const stub = env.RUNS.get(env.RUNS.idFromName(actor.subject ? actor.subject + ':' + id : id))
     return stub.fetch('https://task.internal/api/' + op, {
       method: 'POST',
-      body: JSON.stringify({ id, source, target, claim, epoch, engine, test: actor.role === 'test' }),
+      body: JSON.stringify({ id, source, target, claim, epoch, engine, vocabulary, test: actor.role === 'test' }),
     })
   },
 }
@@ -144,14 +175,14 @@ export class Session {
   private get store() {
     return this.state.storage
   }
-  private async call(op: Operation, r: Run): Promise<ProviderResult> {
+  private async call(op: Operation, r: Run, vocabulary?: Vocabulary): Promise<ProviderResult> {
     const { AGORA_APP_ID: app, AGORA_APP_CERTIFICATE: cert } = this.env
     try {
       const ttl = r.test === false ? 86400 : r.testWindow === 'continuous-60' ? 3900 : 900
       const token = r.engine === 'stt'
         ? RtcTokenBuilder.buildTokenWithUid(app, cert, r.channel, r.agent, RtcRole.PUBLISHER, ttl, ttl)
         : ConvoAITokenBuilder.buildToken(app, cert, r.channel, String(r.agent), ttl, ttl)
-      return await request(op, r, app, token, this.env.SERVICE_PROFILE)
+      return await request(op, r, app, token, this.env.SERVICE_PROFILE, vocabulary)
     } catch (error) {
       const e = error as { name?: string; message?: string }
       const message = e.message || ''
@@ -260,6 +291,7 @@ export class Session {
       id,
       source,
       engine,
+      vocabulary,
       target = 'zh-CN',
       epoch,
       claim,
@@ -267,6 +299,7 @@ export class Session {
     } = (await req.json()) as {
       id: string
       engine?: Engine
+      vocabulary?: Vocabulary
       source?: string
       target?: string
       epoch?: number
@@ -378,7 +411,8 @@ export class Session {
         r.phase = 'submitting'
         r.submitted = r.heartbeat = now
         await this.save(r)
-        const result = await this.call('join', r)
+        // Only this outbound call receives the text. Never attach it to the persisted Run.
+        const result = await this.call('join', r, vocabulary)
         r.lastHttp = result.http
         r.lastChecked = Date.now()
         r.lastState = result.state

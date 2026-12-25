@@ -12,6 +12,12 @@ In GitHub mode the Worker scopes each request ID to the signed numeric GitHub us
 
 The Worker stores the selected engine on the first prepare. Ticket renewals, task reconciliation and shutdown use that stored engine. IndexedDB records retain it for reload and resume, independent of the current browser preference. Records created before engine selection default to V2VT. STT only subscribes to the current publisher. If startup is uncertain, the Worker checks all task states for the run's unique channel and requires an unambiguous match. An empty leave response or a missing task alone cannot confirm shutdown.
 
+## Languages and vocabulary
+
+Both engines validate directions against the same versioned catalog. Auto is passed through as a single input, and the STT receiver accepts detected source languages while checking the publisher, audio UID and target. Legacy pair fields in the configuration response remain available for older clients.
+
+Personal vocabulary uses an account-specific key in a separate IndexedDB database. The scope is derived from the authenticated subject and checked again at startup. This logical separation does not protect against someone who controls the browser profile. The browser only sends enabled fields when starting a new agent. Resuming an existing agent does not resend them. The Worker validates the engine-specific fields and forwards them to the provider without adding them to the persisted run, response or diagnostics. A separate 1 MiB UTF-8 transport budget applies to start requests, with no client-side keyword counter or truncation.
+
 ## Captions and storage
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.

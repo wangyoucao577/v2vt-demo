@@ -31,6 +31,7 @@ import { clock, locale, language, localText as txt, preference, remember } from 
 import { inputStatus, type Row } from './core.ts'
 import { captionSize, captionSizes, InterfaceScale, useInterfaceScale } from './TextSize.tsx'
 import { Sidebar } from './Sidebar.tsx'
+import { VocabularyEditor } from './VocabularyEditor.tsx'
 import { Direction } from './Direction.tsx'
 import { languageLabel } from './languages.ts'
 import { Reader } from './Reader.tsx'
@@ -442,7 +443,7 @@ function App() {
       if (e.key === 'Escape') changePanel(null)
       if (e.key === 'Tab') {
         const controls = section.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),select:not(:disabled)',
+          'button:not(:disabled),select:not(:disabled),textarea:not(:disabled)',
         )
         if (!controls?.length) return
         const first = controls[0],
@@ -851,7 +852,7 @@ function App() {
                             <button
                               key={engine}
                               aria-pressed={s.engine === engine}
-                              disabled={s.engineLocked || (engine === 'stt' && !s.config.sttPairs?.length)}
+                              disabled={s.engineLocked || (engine === 'stt' && !s.sttAvailable)}
                               onClick={() => s.selectEngine(engine)}
                             >
                               {s.engine === engine && <Check size={16} />}
@@ -861,10 +862,18 @@ function App() {
                         </div>
                         <p className="engine-note">
                           {t(s.engineLocked ? 'Switch engines when idle.' :
-                            !s.config.sttPairs?.length ? 'STT is unavailable.' :
+                            !s.sttAvailable ? 'STT is unavailable.' :
                             'Some language combinations may be unavailable on the selected engine.')}
                         </p>
                       </section>
+                      {s.vocabularyScope && (
+                        <VocabularyEditor
+                          key={s.vocabularyScope}
+                          scope={s.vocabularyScope}
+                          engine={s.engine}
+                          locked={s.engineLocked}
+                        />
+                      )}
                       <section>
                         <h3>{t('Microphone')}</h3>
                         <InputSelector />

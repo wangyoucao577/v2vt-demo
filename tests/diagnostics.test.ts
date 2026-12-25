@@ -7,7 +7,8 @@ test('diagnostic export drops opaque text even inside known fields', () => {
   Object.assign(globalThis, { __VERSION__: 'test' })
   const input = {
     phase: 'private-phase',
-    config: { appId: 'private-app' },
+    config: { appId: 'private-app', vocabularyScope: 'private-scope' },
+    vocabulary: { keywords: ['private-keyword'], context: 'private-context' },
     firstNoCaptions: {
       time: 10000,
       source: 'en-US',

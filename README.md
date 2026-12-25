@@ -4,9 +4,17 @@ TingYi translates nearby speech into live captions in a desktop or mobile browse
 
 ## Choose an engine
 
-In **Settings → Translation engine**, choose **Agora V2VT** (default) or **Agora STT** before starting. STT currently translates English (US) to Simplified Chinese. Switching back restores the V2VT language pair. This browser remembers the selection. While a task is active, finish it before switching. Resuming a saved task uses its original engine.
+In **Settings → Translation engine**, choose **Agora V2VT** (default) or **Agora STT** before starting. Both share the [STT language catalog](https://docs.agora.io/en/realtime-media/speech-to-text/reference/supported-languages). Search the toolbar by English name, Chinese name or code. Pick one input and one output. Use the swap button to reverse a fixed direction. The same browser remembers the pair across engine changes.
+
+**Auto** is an input choice for either engine. The app sends it directly. If the provider rejects Auto or a particular direction, choose a specific source or another pair and try again. Finish a task before changing engines or languages. Resuming a saved task uses its original engine and direction.
 
 STT uses the same microphone and bilingual reader. Enable Real-Time Speech-to-Text on the Agora project before use. Transcription and translation are billed separately by Agora. Switching engines alone starts no task.
+
+## Personal vocabulary
+
+Open the vocabulary section below the engine in **Settings**. Enter recognition keywords or phrases one per line. V2VT also accepts translation terms, one `source=translation` pair per line, and free-form context. STT shares the keywords and leaves the other saved fields intact. Enable the fields you want and select **Save**. To remove a field, select **Clear** and save again.
+
+This browser stores the saved vocabulary separately for each signed-in account. Enabled fields are sent to Agora for the next new translation. They are not included in saved history or diagnostic reports. Provider limits and language availability still apply. Use separate browser profiles on shared devices.
 
 ## Try it locally
 
