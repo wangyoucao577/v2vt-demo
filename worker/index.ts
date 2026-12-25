@@ -183,7 +183,10 @@ export class Session {
       const token = r.engine === 'stt'
         ? RtcTokenBuilder.buildTokenWithUid(app, cert, r.channel, r.agent, RtcRole.PUBLISHER, ttl, ttl)
         : ConvoAITokenBuilder.buildToken(app, cert, r.channel, String(r.agent), ttl, ttl)
-      return await request(op, r, app, token, this.env.SERVICE_PROFILE, vocabulary)
+      return await request(op, r, app, token, this.env.SERVICE_PROFILE, vocabulary, async (body) => {
+        r.startRequest = body
+        await this.save(r)
+      })
     } catch (error) {
       const e = error as { name?: string; message?: string }
       const message = e.message || ''

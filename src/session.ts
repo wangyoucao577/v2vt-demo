@@ -46,6 +46,7 @@ export class Session {
   config: Config = { configured: false, enabled: false, provider: false }
   checked = ''
   sdkCheck = ''
+  startRequest = ''
   phase = 'Ready'
   error = ''
   startIssue = ''
@@ -163,6 +164,7 @@ export class Session {
     this.engine = engine
     remember('engine', engine)
     this.checked = this.sdkCheck = this.error = this.note = ''
+    this.startRequest = ''
     if (!this.pendingStart) this.startIssue = ''
     this.metrics = {}
     this.firstNoCaptions = undefined
@@ -299,6 +301,7 @@ export class Session {
     this.changes++
     this.elapsed = 0
     this.startIssue = this.error = this.note = ''
+    this.startRequest = ''
     this.store = new Queue()
     this.agent = undefined
     sessionStorage.removeItem('tyLast')
@@ -355,6 +358,7 @@ export class Session {
     this.metrics = {}
     this.agent = undefined
     this.summary = run
+    this.startRequest = run.startRequest ?? ''
     if (!run.ended || run.interrupted || run.stop === 'pending') {
       this.engine = run.engine ?? 'v2vt'
       this.source = run.source
@@ -569,6 +573,10 @@ export class Session {
   }
   private updateRemote(r: Run) {
     this.agent = r
+    if (r.startRequest) {
+      this.startRequest = r.startRequest
+      if (this.summary) this.summary.startRequest = r.startRequest
+    }
     if (this.summary) {
       if (terminal(r) || r.agentId || r.phase === 'running') delete this.summary.startUnconfirmed
       else if (r.phase === 'uncertain' || r.phase === 'submitting' || r.reason === 'NO_MATCH')
@@ -699,6 +707,7 @@ export class Session {
     this.metrics = {}
     this.firstNoCaptions = undefined
     this.agent = undefined
+    this.startRequest = ''
     this.lastSound = this.loudSince = 0
     this.connectionWarning = ''
     this.heartbeatAt = 0

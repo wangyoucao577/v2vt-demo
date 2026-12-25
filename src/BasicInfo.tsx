@@ -5,7 +5,7 @@ import { control } from './api.ts'
 import { identifiers, label } from './diagnostics.ts'
 import { locale } from './i18n.ts'
 
-function CopyButton({ text, name, all = false }: { text: string; name: string; all?: boolean }) {
+export function CopyButton({ text, name, all = false }: { text: string; name: string; all?: boolean }) {
   const { t } = useTranslation()
   const [feedback, setFeedback] = useState<{ ok: boolean }>()
   useEffect(() => {

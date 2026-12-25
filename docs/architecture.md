@@ -18,6 +18,8 @@ Both engines validate directions against the same versioned catalog. Auto is pas
 
 Personal vocabulary uses an account-specific key in a separate IndexedDB database. The scope is derived from the authenticated subject and checked again at startup. This logical separation does not protect against someone who controls the browser profile. The browser only sends enabled fields when starting a new agent. Resuming an existing agent does not resend them. The Worker validates the engine-specific fields and forwards them to the provider without adding them to the persisted run, response or diagnostics. A separate 1 MiB UTF-8 transport budget applies to start requests, with no client-side keyword counter or truncation.
 
+Before an outbound start, the provider adapter captures a redacted snapshot from the serialized JSON it is about to send. Task metadata and local history retain only this sanitized snapshot for Diagnostics, including on a failed start. Credentials, identifiers, vocabulary, prompts and unknown strings are masked. Language choices, ordinary numeric settings, booleans and parameter structure remain visible. The panel can copy the snapshot separately. Default diagnostic reports exclude it.
+
 ## Captions and storage
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.

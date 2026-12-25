@@ -60,10 +60,16 @@ for (const engine of ['stt', 'v2vt'] as const) {
     assert.equal(run.proof, 'Explicit rejection')
     assert.equal(run.startHttp, 400)
     assert.equal(run.startError, 'INVALID_ARGUMENT')
+    const snapshot = run.startRequest!
+    assert.ok(snapshot)
+    assert.ok(!snapshot.includes(run.channel))
+    assert.equal(JSON.parse(snapshot).name, '[REDACTED]')
     assert.match(startFailure(run, false), /HTTP 400.*specific source language/)
     assert.doesNotMatch(JSON.stringify(run), /private/i)
     assert.equal((await f.call('start')).phase, 'rejected')
-    assert.equal((await f.call('stop')).leaveHttp, undefined)
+    const stop = await f.call('stop')
+    assert.equal(stop.leaveHttp, undefined)
+    assert.equal(stop.startRequest, snapshot)
     assert.deepEqual(calls, ['join'])
   })
 }
@@ -141,6 +147,7 @@ test('a timeout or a successful response without an ID stays uncertain on both e
       assert.equal(run.startHttp, timeout ? 0 : 200)
       assert.equal(run.lastHttp, 200)
       assert.equal(run.leaveHttp, undefined)
+      assert.ok(run.startRequest, 'The snapshot must survive a join timeout')
       assert.doesNotMatch(JSON.stringify(run), /private/i)
       assert.equal(startupStats(run).startReason, timeout ? 'Timed out' : 'Unsupported language.')
     }
