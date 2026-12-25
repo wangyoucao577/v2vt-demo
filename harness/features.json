@@ -607,6 +607,10 @@
       {
         "level": "L1",
         "ref": "f28-headphones-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f28-collapsed-settings-01"
       }
     ]
   },
