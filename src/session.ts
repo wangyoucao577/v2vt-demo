@@ -18,6 +18,7 @@ import {
   readRun,
   historyList,
   ownRecord,
+  renameRecord,
   removeRecord,
   type Summary,
 } from './storage.ts'
@@ -229,12 +230,23 @@ export class Session {
     }
     this.notify()
   }
-  async remove(id: string) {
-    if (this.summary?.id === id && (this.active || this.store.unsaved || this.failed)) return false
+  async rename(record: Summary, name: string) {
+    if (!(await renameRecord(record, name))) return false
+    this.tab.postMessage('changed')
+    await this.refresh()
+    return true
+  }
+  canRemove(record: Summary) {
+    const busy = this.active || this.stopping || this.store.unsaved || this.failed
+    return !!record.ended && record.stop !== 'pending' && !(this.summary?.id === record.id && busy)
+  }
+  async remove(record: Summary) {
+    if (!this.canRemove(record)) return false
+    const { id } = record
     const release = await ownRecord(id)
     if (!release) return false
     try {
-      const deleted = await removeRecord(id)
+      const deleted = await removeRecord(record)
       if (deleted) {
         if (this.summary?.id === id) this.clear()
         this.tab.postMessage('changed')

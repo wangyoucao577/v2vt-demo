@@ -7,6 +7,7 @@ import { checkBilingual, checkDisplay, checkSizes, observe } from './captions.mj
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
+import { checkRecordActions } from './record-actions.mjs'
 import { checkSettings } from './settings.mjs'
 import { checkGapRecovery } from './gap-recovery.mjs'
 import { checkStartupFailures } from './sdk-startup.mjs'
@@ -407,6 +408,7 @@ try {
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSettings(browser, url, mockRoute, screenshots)
+  await checkRecordActions(browser, url, mockRoute)
   await checkLocalInput(browser, url, screenshots)
   await checkStartupFailures(browser, url, mockRoute)
   await checkGapRecovery(browser, url, mockRoute)

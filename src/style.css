@@ -204,17 +204,26 @@ nav .selected {
   font-size: 14px;
   padding: 14px;
 }
+.record-row {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
 .record {
+  flex: 1;
+  min-width: 0;
   color: var(--ink);
-  padding-block: 12px;
-  justify-content: space-between;
-  gap: 4px;
+  padding: 12px 0 12px 13px;
 }
 .record span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .record strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 550;
 }
 .record small {
@@ -223,8 +232,40 @@ nav .selected {
   margin-top: 2px;
   font-weight: 400;
 }
-.record svg {
-  color: var(--sub);
+.record-more {
+  width: 44px;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+}
+.record-more[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.record-menu {
+  position: fixed;
+  z-index: 6;
+  width: 182px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  background: white;
+  padding: 5px;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 28px #152a3024;
+  border-radius: 14px;
+}
+.record-menu button {
+  color: var(--ink);
+  padding: 8px 12px;
+  gap: 10px;
+}
+.record-menu .record-delete {
+  color: var(--stop);
+}
+.record-menu small {
+  display: block;
+  padding: 2px 12px 8px;
+  font-size: 13px;
 }
 .navbottom {
   border-top: 1px solid var(--line);
@@ -511,8 +552,19 @@ article em {
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
+.history-top > div {
+  min-width: 0;
+  flex: 1;
+}
+.history-top button {
+  flex: none;
+}
+.history-top b,
 .history-top small {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 footer {
   min-height: 116px;
@@ -864,17 +916,61 @@ aside button {
   display: inline-flex;
   width: 44px;
 }
-.delete {
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-}
-.delete .panel {
+.record-dialog {
+  width: min(430px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 0;
   border-radius: 18px;
-  overflow: hidden;
+  color: var(--ink);
+  padding: 0;
+  box-shadow: 0 12px 60px #16392b24;
 }
-.delete .group {
+.record-dialog::backdrop {
+  background: #142d334d;
+}
+.record-dialog h2 {
+  font-size: 20px;
+}
+.record-dialog .panel-body {
+  padding-top: 20px;
+}
+.record-dialog strong {
+  display: block;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.record-dialog p {
+  margin-top: 12px;
+}
+.record-dialog input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid #acbfbd;
+  border-radius: 9px;
+  cursor: text;
+  font-size: 16px;
+  color: var(--ink);
+}
+.record-dialog input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.record-dialog .group {
   justify-content: flex-end;
+  margin-top: 22px;
+}
+.record-dialog .primary,
+.record-dialog .danger {
+  min-width: 84px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 15px;
+  color: white;
+  border: 0;
+  border-radius: 10px;
 }
 @media (hover: hover) {
   button:not(.primary, .stop, .danger, .selected):hover,
