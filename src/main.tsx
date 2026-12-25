@@ -38,6 +38,7 @@ import { Reader } from './Reader.tsx'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
 import { displayValue, groups, label, report } from './diagnostics.ts'
+import markUrl from './tingyi.svg?url'
 import './style.css'
 
 const s = new Session()
@@ -55,13 +56,7 @@ const duration = (r: Summary) => clock(r.elapsed ?? ((r.ended ?? r.started) - r.
 
 type Panel = 'menu' | 'settings' | 'diagnostics' | null
 function Mark() {
-  return (
-    <span className="mark" aria-hidden>
-      {[8, 17, 27, 13, 20, 9].map((n) => (
-        <i key={n} style={{ height: n }} />
-      ))}
-    </span>
-  )
+  return <img className="mark" src={markUrl} alt="" draggable={false} />
 }
 function Logo() {
   return (

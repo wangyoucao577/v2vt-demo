@@ -15,6 +15,18 @@ export async function checkSidebar(browser, url, mockRoute) {
     const width = async () => Math.round((await rail.boundingBox()).width)
     const trigger = (name) => page.getByRole('button', { name, exact: true })
     await separator.waitFor()
+    const checkMark = async (mark) => {
+      assert.ok(await mark.evaluate(async (img) => {
+        await img.decode()
+        return img.naturalWidth > 0 && img.src === document.querySelector('link[rel=icon]').href
+      }))
+    }
+    await checkMark(rail.locator('.brand .mark'))
+    await checkMark(page.locator('.hero .mark'))
+    const background = (el) => getComputedStyle(el).backgroundColor
+    assert.equal(await page.locator('header').evaluate(background), 'rgb(243, 246, 248)')
+    assert.equal(await page.locator('.actions .primary').evaluate(background), 'rgb(53, 75, 98)')
+    assert.equal(await page.locator('.toggle :checked + span').first().evaluate(background), 'rgb(53, 75, 98)')
     assert.equal(await rail.locator('select').count(), 0)
     const initial = await width()
     const grip = await separator.boundingBox()
@@ -77,6 +89,7 @@ export async function checkSidebar(browser, url, mockRoute) {
     assert.ok(await rail.isHidden())
     assert.equal((await page.locator('.workspace').boundingBox()).width, 1440)
     const mark = trigger('Show sidebar').locator('.mark')
+    await checkMark(mark)
     assert.deepEqual(await mark.boundingBox(), logo)
     await mark.click()
     assert.ok(await rail.isVisible())
@@ -90,6 +103,7 @@ export async function checkSidebar(browser, url, mockRoute) {
     await page.setViewportSize({ width: 390, height: 844 })
     assert.equal(await page.locator('header .mark:visible').count(), 1)
     assert.ok(await page.locator('.mobile-top .mark').isVisible())
+    await checkMark(page.locator('.mobile-top .mark'))
     await trigger('Open menu').click()
     await page.getByRole('navigation').getByRole('button', { name: 'Settings' }).click()
     assert.equal(await scale.inputValue(), '75')
