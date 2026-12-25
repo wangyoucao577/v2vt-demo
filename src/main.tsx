@@ -468,6 +468,9 @@ function App() {
     ? t('Text is not saved. Keep this tab open.')
     : txt(s.error || s.connectionWarning || s.startIssue || s.note || (!panel ? panelError : ''))
   const available = s.config.enabled && s.validPair
+  const settingsButton = (
+    <IconButton title="Settings" icon={<SlidersHorizontal />} action={() => changePanel('settings')} />
+  )
   const historyDisabled = s.active || s.stopping || s.failed || !!s.store.unsaved
   const recordCanResume = viewer && (viewer.interrupted || !viewer.ended) && viewer.stop !== 'pending'
   const showEnd = s.interrupted && !s.pendingStop && !locked
@@ -500,27 +503,26 @@ function App() {
           <div className="mobile-top">
             <IconButton title="Open menu" icon={<Menu />} action={() => changePanel('menu')} />
             <Logo />
-            <IconButton
-              title="Settings"
-              icon={<SlidersHorizontal />}
-              action={() => changePanel('settings')}
-            />
+            {settingsButton}
           </div>
           <div className="toolbar">
             <button aria-label={t('Open menu')} className="menu icon" onClick={() => changePanel('menu')}>
               <Menu />
             </button>
             {sidebarHidden && (
-              <button
-                className="sidebar-show icon"
-                aria-label={t('Show sidebar')}
-                title={t('Show sidebar')}
-                aria-controls="history-sidebar"
-                onClick={toggleSidebar}
-              >
-                <Mark />
-                <PanelLeftOpen />
-              </button>
+              <div className="sidebar-tools">
+                <button
+                  className="sidebar-show icon"
+                  aria-label={t('Show sidebar')}
+                  title={t('Show sidebar')}
+                  aria-controls="history-sidebar"
+                  onClick={toggleSidebar}
+                >
+                  <Mark />
+                  <PanelLeftOpen />
+                </button>
+                {settingsButton}
+              </div>
             )}
             <Direction
               source={viewer?.source ?? s.source}
