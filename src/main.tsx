@@ -12,6 +12,8 @@ import {
   Globe,
   History as Clock,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   MessageSquareText,
   Mic,
   RotateCw,
@@ -28,6 +30,7 @@ import { gapLabel } from './connections.ts'
 import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
+import { Sidebar } from './Sidebar.tsx'
 import { Reader } from './Reader.tsx'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
@@ -102,11 +105,13 @@ function Nav({
   view,
   onOpen,
   onAction,
+  onHide,
   panel,
 }: {
   view?: Summary
   onOpen: (id?: string) => void
   onAction: (action: RecordAction) => void
+  onHide: () => void
   panel: (n: Panel) => void
 }) {
   const { t } = useTranslation()
@@ -116,6 +121,14 @@ function Nav({
         <Logo />
         <button className="dismiss icon" aria-label={t('Close')} onClick={() => panel(null)}>
           <X />
+        </button>
+        <button
+          className="sidebar-hide icon"
+          aria-label={t('Hide sidebar')}
+          title={t('Hide sidebar')}
+          onClick={onHide}
+        >
+          <PanelLeftClose />
         </button>
       </div>
       <button className={'current ' + (!view ? 'selected' : '')} onClick={() => onOpen()}>
@@ -169,7 +182,6 @@ function Nav({
           <SlidersHorizontal />
           {t('Settings')}
         </button>
-        <Locale />
       </div>
     </nav>
   )
@@ -379,6 +391,14 @@ function App() {
   useSyncExternalStore(s.subscribe, s.snapshot)
   const { t, i18n } = useTranslation()
   const [panel, setPanel] = useState<Panel>(null)
+  const [sidebarHidden, setSidebarHidden] = useState(() => preference('sidebarHidden') === '1')
+  const toggleSidebar = () => {
+    setSidebarHidden(!sidebarHidden)
+    remember('sidebarHidden', sidebarHidden ? '0' : '1')
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(sidebarHidden ? '.rail .sidebar-hide' : '.sidebar-show')?.focus()
+    })
+  }
   const [action, setAction] = useState<RecordAction>()
   const [view, setView] = useState<{ run: Summary; rows: Row[] }>()
   const [size, setSize] = useState(Math.max(0, Math.min(3, Number(preference('size', '0')) || 0)))
@@ -497,7 +517,13 @@ function App() {
   const recordCanResume = viewer && (viewer.interrupted || !viewer.ended) && viewer.stop !== 'pending'
   const showEnd = s.interrupted && !s.pendingStop && !locked
   const sidebar = (
-    <Nav view={viewer} panel={changePanel} onOpen={(id) => void open(id)} onAction={setAction} />
+    <Nav
+      view={viewer}
+      panel={changePanel}
+      onOpen={(id) => void open(id)}
+      onAction={setAction}
+      onHide={toggleSidebar}
+    />
   )
   const startButton = (
     <button
@@ -511,9 +537,9 @@ function App() {
   )
   return (
     <>
-      <div className="rail" inert={!!panel}>
+      <Sidebar hidden={sidebarHidden} inert={!!panel}>
         {sidebar}
-      </div>
+      </Sidebar>
       <div className="workspace" inert={!!panel}>
         <header>
           <div className="mobile-top">
@@ -529,6 +555,17 @@ function App() {
             <button aria-label={t('Open menu')} className="menu icon" onClick={() => changePanel('menu')}>
               <Menu />
             </button>
+            {sidebarHidden && (
+              <button
+                className="sidebar-show icon"
+                aria-label={t('Show sidebar')}
+                title={t('Show sidebar')}
+                aria-controls="history-sidebar"
+                onClick={toggleSidebar}
+              >
+                <PanelLeftOpen />
+              </button>
+            )}
             <div className="direction">
               <LangSelect
                 source

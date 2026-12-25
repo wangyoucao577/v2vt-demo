@@ -1,3 +1,4 @@
+import { changeLanguage, openSettings } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -69,10 +70,9 @@ export async function checkLanguagePreference(url, mockRoute, dir) {
         firstHeading: window.firstHeading,
       }))
       actual.heading = await page.getByRole('heading', { level: 1 }).innerText()
-      actual.selection = await page
-        .getByRole('navigation')
-        .getByLabel(zh ? '界面语言' : 'Interface language')
-        .inputValue()
+      const dialog = await openSettings(page)
+      actual.selection = await dialog.getByLabel(zh ? '界面语言' : 'Interface language').inputValue()
+      await dialog.getByRole('button', { name: zh ? '关闭' : 'Close', exact: true }).click()
       if (dir) {
         const path = join(dir, 'F03-' + step)
         await page.screenshot({ path: path + '.png' })
@@ -94,7 +94,7 @@ export async function checkLanguagePreference(url, mockRoute, dir) {
     }
     await launch('en-US', async (page, open) => {
       await check(page, 'fresh', 'en-US', null)
-      await page.getByLabel('Interface language').selectOption('zh-CN')
+      await changeLanguage(page, 'zh-CN')
       await page.reload()
       await check(page, 'reload', 'en-US', 'zh-CN')
       await page.close()

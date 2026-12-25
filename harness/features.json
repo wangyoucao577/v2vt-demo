@@ -575,6 +575,10 @@
       {
         "level": "L1",
         "ref": "f28-toolbar-diagnostics-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f28-sidebar-01"
       }
     ]
   },

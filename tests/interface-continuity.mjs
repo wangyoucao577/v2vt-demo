@@ -1,3 +1,4 @@
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 
 // Install after navigation, before starting the single translation under test.
@@ -93,7 +94,7 @@ export async function watchTranslation(page, { live = false } = {}) {
     observations,
     async change(from, to) {
       await snapshot(from, true)
-      await page.getByRole('navigation').locator('.locale select').selectOption(to)
+      await changeLanguage(page, to)
       await page.locator('html[lang="' + to + '"]').waitFor()
       await page
         .getByRole('button', { name: to === 'zh-CN' ? '结束同传' : 'Stop Translation', exact: true })

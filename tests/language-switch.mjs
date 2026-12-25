@@ -1,3 +1,4 @@
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -45,16 +46,16 @@ export async function checkLanguageSwitch(browser, url, mockRoute, dir) {
       await alert.filter({ hasText: 'Microphone permission denied' }).waitFor()
       const dialog = page.getByRole('dialog')
       const nav = page.getByRole('navigation')
-      if (mobile) await button(page, 'Open menu').click()
-      await nav.getByLabel('Interface language').selectOption('zh-CN')
-      await nav.getByLabel('界面语言').waitFor()
+      await changeLanguage(page, 'zh-CN')
+      if (mobile) await button(page, '打开菜单').click()
+      assert.equal(await nav.locator('.locale').count(), 0)
       const menu = await texts(
         nav,
         '.current, .history-label b, .no-history, .navbottom button, .locale span',
       )
       await capture(page, dir, name + '-menu', { menu })
       assert.deepEqual(menu, [
-        '实时同传', '历史记录', '本机暂无记录', ...(mobile ? ['诊断'] : []), '设置', '简体中文',
+        '实时同传', '历史记录', '本机暂无记录', ...(mobile ? ['诊断'] : []), '设置',
       ])
       if (mobile) await button(dialog, '关闭').click()
 
@@ -163,7 +164,7 @@ export async function checkHistoryLanguage(page, dir) {
   await checkCaptions()
   for (const lang of ['en-US', 'zh-CN']) {
     const zh = lang === 'zh-CN'
-    await page.getByRole('navigation').locator('select').selectOption(lang)
+    await changeLanguage(page, lang)
     await page.locator('html[lang="' + lang + '"]').waitFor()
     const date = await page.locator('.record strong').innerText()
     assert.match(date, zh ? /月.*日/ : /^[A-Z][a-z]{2} \d+/)
