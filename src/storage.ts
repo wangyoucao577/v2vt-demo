@@ -19,6 +19,7 @@ export type Summary = Timeline & {
   interrupted?: boolean
   segment?: number
   createdRemote?: boolean
+  startUnconfirmed?: boolean
 }
 interface Records extends DBSchema {
   runs: { key: string; value: Summary }

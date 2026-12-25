@@ -2,6 +2,7 @@ import type { Vocabulary } from '../src/vocabulary.ts'
 import { sttRequest } from './stt.ts'
 import { profile } from './profile.ts'
 import type { Run } from './lifecycle.ts'
+import { explicitRejection, providerCode } from '../src/startup.ts'
 
 export type ProviderResult = {
   http: number
@@ -75,14 +76,11 @@ export async function request(
   const http = response.status
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
   if (!response.ok) {
-    const reason =
-      !vocabulary && typeof payload?.reason === 'string' && /^[A-Za-z_]{1,45}$/.test(payload.reason)
-        ? payload.reason
-        : 'HTTP_' + http
+    const reason = providerCode(payload, http)
     return {
       http,
       reason,
-      rejected: op === 'join' && [400, 401, 403, 404, 405, 413, 422].includes(http),
+      rejected: op === 'join' && explicitRejection(http),
     }
   }
   let item = (payload?.data ?? payload) as Record<string, unknown>
@@ -100,9 +98,11 @@ export async function request(
     ['STARTING', 'RUNNING', 'STOPPING', 'FAILED', 'STOPPED', 'IDLE'].includes(item.status)
       ? item.status
       : undefined
+  const id = identifier(item?.agent_id)
+  if (op === 'join' && !id) return { http, reason: providerCode(payload, http) }
   return {
     http,
-    id: identifier(item?.agent_id),
+    id,
     state,
     started: millis(item?.start_ts),
     stopped: millis(item?.stop_ts),

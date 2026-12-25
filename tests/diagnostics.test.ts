@@ -31,6 +31,10 @@ test('diagnostic export drops opaque text even inside known fields', () => {
       channel: 'private-channel',
       agent: 'private-agent',
       reason: 'private-reason',
+      startError: 'PrivateWord',
+      startReason: 'private-error',
+      startHttp: 503,
+      stopHttp: 204,
       remote: 'private-state',
       filter: 'private-filter',
       sdk: 'private-build',
@@ -49,7 +53,7 @@ test('diagnostic export drops opaque text even inside known fields', () => {
     })),
   } as unknown as Session
   const raw = report(input)
-  assert.ok(!raw.includes('private-') && !raw.includes('87654321'))
+  assert.ok(!raw.includes('private-') && !raw.includes('PrivateWord') && !raw.includes('87654321'))
   const data = JSON.parse(raw)
   assert.equal(data.phase, 'Unknown')
   assert.deepEqual(data.firstNoCaptions, {
@@ -62,6 +66,8 @@ test('diagnostic export drops opaque text even inside known fields', () => {
     ['Listening'],
   )
   assert.deepEqual(data.stats, {
+    startHttp: 503,
+    stopHttp: 204,
     rms: '0.14500',
     peak: '0.2600',
     original: 7,
@@ -69,4 +75,8 @@ test('diagnostic export drops opaque text even inside known fields', () => {
     publication: 'Published',
     RTC: 'CONNECTED',
   })
+  Object.assign(input.stats, { startError: 'INVALID_ARGUMENT', startReason: 'Invalid request parameters.' })
+  const safe = JSON.parse(report(input)).stats
+  assert.equal(safe.startError, 'INVALID_ARGUMENT')
+  assert.equal(safe.startReason, 'Invalid request parameters.')
 })

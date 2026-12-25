@@ -308,7 +308,7 @@ function Diagnostics() {
         <p>
           {t('Network')} · {t(navigator.onLine ? 'Online' : 'Offline')}
           <br />
-          {txt(s.phase)} {txt(s.error || s.connectionWarning || s.note)}
+          {txt(s.phase)} {txt(s.error || s.connectionWarning || s.startIssue || s.note)}
         </p>
         {sections.map(([name, ...keys]) => (
           <section key={name}>
@@ -463,9 +463,10 @@ function App() {
     }
   }, [panel])
   const status = txt(s.phase)
+  const startAlert = !s.failed && !s.error && !s.connectionWarning && !!s.startIssue
   const issue = s.failed
     ? t('Text is not saved. Keep this tab open.')
-    : txt(s.error || s.connectionWarning || s.note || (!panel ? panelError : ''))
+    : txt(s.error || s.connectionWarning || s.startIssue || s.note || (!panel ? panelError : ''))
   const available = s.config.enabled && s.validPair
   const historyDisabled = s.active || s.stopping || s.failed || !!s.store.unsaved
   const recordCanResume = viewer && (viewer.interrupted || !viewer.ended) && viewer.stop !== 'pending'
@@ -636,7 +637,7 @@ function App() {
                   {t('Show translation')}
                 </button>
               </>
-            ) : viewer || s.active || s.stopping || s.interrupted || activeSummary ? (
+            ) : viewer || s.active || s.stopping || s.interrupted || (activeSummary && s.phase !== 'Ready') ? (
               <>
                 <div className="hero">
                   <Mark />
@@ -665,11 +666,18 @@ function App() {
           </div>
         </Reader>
         {issue && (
-          <aside role="alert">
+          <aside role="alert" className={startAlert ? 'start-alert' : undefined}>
             <TriangleAlert />
-            {issue}
+            <span>{issue}</span>
             {s.failed ? (
               <button onClick={() => void s.retrySave()}>{t('Retry saving')}</button>
+            ) : startAlert ? (
+              <div>
+                <button disabled={locked || !available || !!s.store.unsaved} onClick={() => begin('live')}>
+                  {t('Try again')}
+                </button>
+                <IconButton title="Dismiss" icon={<X />} action={() => s.dismissStartIssue()} />
+              </div>
             ) : s.pendingStop ? (
               <button disabled={locked} onClick={() => void s.retryStop()}>
                 {t('Check stop')}
@@ -690,7 +698,7 @@ function App() {
               <b className="status" role="status">
                 {s.phase === 'Ready' ? t('Microphone off') : status}
               </b>
-              {(locked || s.elapsed > 0) && <time>{clock(s.elapsed)}</time>}
+              {(locked || (s.elapsed > 0 && s.phase !== 'Ready')) && <time>{clock(s.elapsed)}</time>}
             </div>
             {s.failed ? (
               <small>{t('Not saved')}</small>
@@ -763,6 +771,11 @@ function App() {
                   <Mic />
                   {t('Resume translation')}
                 </button>
+              </>
+            ) : s.pendingStart ? (
+              <>
+                <button disabled={s.busy} onClick={() => void s.retryStop()}>{t('Check stop')}</button>
+                {startButton}
               </>
             ) : s.pendingStop ? (
               <>

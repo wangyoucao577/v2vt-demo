@@ -28,10 +28,17 @@ import {
 import { sdkModules, webRtcProblem } from './sdk.ts'
 import { Transport, createRtc, within, type Stats } from './transport.ts'
 import { terminal, type Run } from '../worker/lifecycle.ts'
-import { preference, remember } from './i18n.ts'
+import { localText, preference, remember } from './i18n.ts'
+import { startFailure, startReason, startupStats } from './startup.ts'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const randomId = () => crypto.randomUUID().replaceAll('-', '')
+// Share the ten seconds across submit, status and cancellation. Reserve the last
+// 250 ms for local finalization and painting the recovered controls.
+const startupBudget = 10_000 - 250
+const remaining = (until: number) => Math.max(1, until - performance.now())
+const unknownStart = 'Start unconfirmed. The previous task may still incur charges.'
+const retryWarning = 'The previous start is unconfirmed. Starting again may incur duplicate charges. Continue?'
 type Mode = 'mic' | 'link' | 'live'
 export class Session {
   config: Config = { configured: false, enabled: false, provider: false }
@@ -39,6 +46,7 @@ export class Session {
   sdkCheck = ''
   phase = 'Ready'
   error = ''
+  startIssue = ''
   note = ''
   connectionWarning = ''
   engine: Engine = preference('engine') === 'stt' ? 'stt' : 'v2vt'
@@ -80,6 +88,7 @@ export class Session {
   private unlock?: () => void
   private summaryError?: number
   private lastWrite = 0
+  private startDeadline = 0
   private tab = new BroadcastChannel('tingyi-history')
   private listeners = new Set<() => void>()
   private version = 0
@@ -112,8 +121,15 @@ export class Session {
   get pendingStop() {
     return this.summary?.stop === 'pending'
   }
+  get pendingStart() {
+    return this.pendingStop && !!this.summary?.startUnconfirmed
+  }
+  dismissStartIssue() {
+    this.startIssue = ''
+    this.notify()
+  }
   get interrupted() {
-    return !!this.summary?.interrupted && !this.active && !this.stopping
+    return !!this.summary?.interrupted && !this.active && !this.stopping && !this.pendingStart
   }
   get sttAvailable() {
     return this.config.configured && this.config.provider
@@ -132,10 +148,11 @@ export class Session {
     remember('source', source)
     remember('target', target)
     this.error = ''
+    if (!this.pendingStart) this.startIssue = ''
     this.notify()
   }
   get engineLocked() {
-    return this.configPending || this.active || this.busy || this.stopping || this.pendingStop ||
+    return this.configPending || this.active || this.busy || this.stopping || (this.pendingStop && !this.pendingStart) ||
       this.interrupted || this.switching || this.sdkCheck === 'Checking…' || this.checked === 'Checking…'
   }
   selectEngine(engine: Engine) {
@@ -143,6 +160,7 @@ export class Session {
     this.engine = engine
     remember('engine', engine)
     this.checked = this.sdkCheck = this.error = this.note = ''
+    if (!this.pendingStart) this.startIssue = ''
     this.metrics = {}
     this.firstNoCaptions = undefined
     this.notify()
@@ -271,7 +289,7 @@ export class Session {
     this.rows.clear()
     this.changes++
     this.elapsed = 0
-    this.error = this.note = ''
+    this.startIssue = this.error = this.note = ''
     this.store = new Queue()
     this.agent = undefined
     sessionStorage.removeItem('tyLast')
@@ -296,12 +314,10 @@ export class Session {
         return
       }
       const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
-      if (nav?.type !== 'reload' && !run.interrupted) return
+      if (nav?.type !== 'reload' && !run.interrupted && run.stop !== 'pending' && !run.startUnconfirmed) return
       await this.restoreView(run.id)
-      if (this.pendingStop) {
-        await this.previous()
-        return
-      }
+      if ((this.pendingStop || run.startUnconfirmed) && await this.previous()) return
+      if (nav?.type !== 'reload' && !run.interrupted) return
       if (this.summary) this.summary.interrupted = true
       this.phase = 'Interrupted'
       this.note = 'Interrupted. Continue when ready.'
@@ -325,6 +341,10 @@ export class Session {
   async restoreView(id: string) {
     const { run, rows } = await readRun(id)
     if (!run) throw new Problem('Unable to load this record')
+    this.mode = 'live'
+    this.startIssue = this.error = this.note = ''
+    this.metrics = {}
+    this.agent = undefined
     this.summary = run
     if (!run.ended || run.interrupted || run.stop === 'pending') {
       this.engine = run.engine ?? 'v2vt'
@@ -337,22 +357,29 @@ export class Session {
     this.elapsed = run.elapsed ?? ((run.ended ?? run.started) - run.started) / 1000
     this.notify()
   }
-  async previous() {
-    if (!this.summary) return
+  private async previous() {
+    const record = this.summary!
+    // Reload while submitting must not re-submit a rejected or ambiguous start.
+    const inFlight = !this.pendingStop && record.startUnconfirmed
     try {
-      const r = await control('status', this.currentId)
+      const r = await control('status', this.currentId, {}, startupBudget)
       this.updateRemote(r)
-      this.note = terminal(r) ? 'Stop confirmed' : 'Previous run unconfirmed · check stop'
-      if (terminal(r)) {
-        this.summary.stop = r.phase
-        this.summary.ended ??= Date.now()
-        await this.persist()
-        await this.refresh()
-      }
+      if (inFlight && r.phase === 'running' && !r.requested) return false
+      record.stop = terminal(r) ? r.phase : 'pending'
+      this.stopFeedback(r)
     } catch {
-      this.note = 'Previous status unavailable'
+      record.stop = 'pending'
+      if (record.startUnconfirmed) this.startIssue = unknownStart
+      else this.note = 'Previous status unavailable'
     }
-    this.notify()
+    record.ended ??= Date.now()
+    if (this.startIssue) {
+      record.interrupted = false
+      this.phase = 'Ready'
+    }
+    await this.persist()
+    await this.refresh()
+    return true
   }
   async checkConfig() {
     this.checked = 'Checking…'
@@ -527,13 +554,23 @@ export class Session {
   }
   private updateRemote(r: Run) {
     this.agent = r
+    if (this.summary) {
+      if (terminal(r) || r.agentId || r.phase === 'running') delete this.summary.startUnconfirmed
+      else if (r.phase === 'uncertain' || r.phase === 'submitting' || r.reason === 'NO_MATCH')
+        this.summary.startUnconfirmed = true
+    }
+    if (r.startHttp !== undefined || r.startError || r.phase === 'rejected') {
+      Object.assign(this.metrics, startupStats(r))
+    }
     Object.assign(this.metrics, {
       remote: r.phase,
       agent: r.agentId ?? '—',
       response: r.lastHttp ?? '—',
+      stopHttp: r.leaveHttp || '—',
       serverState: r.lastState ?? 'Unknown',
       stopProof: r.proof ?? 'Unconfirmed',
     })
+    delete this.metrics.reason
     if (r.reason)
       this.metrics.reason = /^[a-zA-Z_0-9]{1,32}$/.test(r.reason) ? r.reason : 'REQUEST_FAILED'
     if (r.requested && r.confirmed) this.metrics.stopMs = r.confirmed - r.requested
@@ -611,6 +648,7 @@ export class Session {
     if (this.active || this.busy || this.stopping || this.store.unsaved || this.switching || this.failed)
       return
     if ((mode === 'live' && !this.config.enabled) || (mode !== 'mic' && !this.config.configured)) return
+    if (mode === 'live' && !resume && this.pendingStart && !window.confirm(localText(retryWarning))) return
     const prior = resume ? this.history.find((r) => r.id === resume) : undefined
     const engine = resume ? prior?.engine ?? 'v2vt' : this.engine
     if (mode !== 'mic' && ((!resume && !this.validPair) || (engine === 'stt' && !this.sttAvailable))) {
@@ -637,7 +675,8 @@ export class Session {
       this.checked = ''
     }
     this.sdkCheck = ''
-    this.note = this.error = ''
+    this.startIssue = this.note = this.error = ''
+    this.startDeadline = 0
     this.active = true
     this.startTime = performance.now()
     this.elapsed = 0
@@ -734,6 +773,7 @@ export class Session {
             record.createdRemote = false
           }
           record.runId = runId
+          delete record.startUnconfirmed
           record.ended = undefined
           record.stop = undefined
           record.interrupted = undefined
@@ -823,41 +863,64 @@ export class Session {
       this.setPhase(usingExisting ? 'Recovering' : 'Starting translation')
       this.metrics.remote = 'Starting'
       this.summary!.createdRemote = true
+      if (!usingExisting) this.summary!.startUnconfirmed = true
       await this.persist()
       if (!current()) return
       const before = performance.now()
+      if (!usingExisting) this.startDeadline = before + startupBudget
       let result: Run
       try {
         result = await control(usingExisting ? 'status' : 'start', runId, {
           epoch: ticket.epoch,
           ...(vocabulary && {engine, vocabularyScope, vocabulary}),
-        })
+        }, usingExisting ? undefined : remaining(this.startDeadline))
       } catch (e) {
-        if (e instanceof Problem && !e.message.startsWith('Control ')) throw e
-        result = await control('status', runId)
+        if (!current()) return
+        if (!usingExisting && e instanceof Problem && e.http) {
+          // The application rejected the request before forwarding it to a provider.
+          this.summary!.createdRemote = false
+          delete this.summary!.startUnconfirmed
+          this.startIssue = [engine.toUpperCase(), 'Start failed', 'HTTP ' + e.http, e.message].join(' · ')
+          Object.assign(this.metrics, {
+            startHttp: e.http, startError: 'HTTP_' + e.http, startReason: e.message,
+            remote: 'rejected', stopProof: 'No startup submitted',
+          })
+          await this.stop()
+          return
+        }
+        if (!usingExisting) {
+          const code = e instanceof DOMException && e.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NO_RESPONSE'
+          Object.assign(this.metrics, {
+            remote: 'uncertain', startError: code, startReason: startReason(code), stopProof: 'Unconfirmed',
+          })
+        }
+        if ((!usingExisting && remaining(this.startDeadline) <= 1) ||
+          (e instanceof Problem && !e.message.startsWith('Control '))) throw e
+        result = await control('status', runId, {}, usingExisting ? undefined : remaining(this.startDeadline))
       }
       if (!current()) return
       this.updateRemote(result)
       this.metrics.startMs = Math.round(performance.now() - before)
       if (result.phase !== 'running') {
-        let hint = ''
-        if (result.phase === 'rejected' && [400, 413, 422].includes(result.lastHttp ?? 0)) {
-          if (vocabulary) hint = ' · Check language and vocabulary settings.'
-          else if (this.source === 'auto') hint = ' · Check your settings or choose a specific source language.'
-          else hint = ' · Try another language pair or engine.'
-        }
-        throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase) + hint)
+        this.startIssue = terminal(result) ? startFailure(result, !!vocabulary) : unknownStart
+        await this.stop()
+        return
       }
+      this.startDeadline = 0
+      await this.persist()
+      if (!current()) return
       this.syncConnection()
       this.setPhase(link.lastTranslation ? 'Translating' : 'Listening')
       this.renewalAt = Date.now() + 12 * 60000
       this.metrics.readyMs = Math.round(performance.now() - this.startTime)
     } catch (e) {
       if (current()) {
-        this.error = this.phase + ' · ' + safeError(e)
-        this.log(this.error)
+        if (this.startDeadline) this.startIssue = unknownStart
+        else if (mode === 'live' && !resume) this.startIssue = this.phase + ' · ' + safeError(e)
+        else this.error = this.phase + ' · ' + safeError(e)
+        this.log(this.startIssue || this.error)
         if (!acquired && mode === 'live') this.mode = 'mic'
-        await this.stop(!!resume)
+        await this.stop(!!resume && !this.startDeadline)
       }
     }
   }
@@ -930,14 +993,18 @@ export class Session {
       }
     }
   }
-  private async finish(id: string, epoch = 1) {
-    const until = performance.now() + 30000
+  private async finish(id: string, epoch = 1, deadline?: number) {
+    const until = deadline ?? performance.now() + 30000
     try {
-      let r = await control('stop', id, { epoch })
+      // Keep the stop request alive even if the foreground budget expires.
+      // Late responses cannot write to a subsequent session.
+      let r = await within(control('stop', id, { epoch }), remaining(until), 'Stop')
       this.updateRemote(r)
+      if (!deadline && this.pendingStart) return 'pending'
       while (!terminal(r) && performance.now() < until) {
+        if (remaining(until) <= 1200) break
         await wait(1200)
-        r = await control('status', id)
+        r = await control('status', id, {}, Math.min(18000, remaining(until)))
         this.updateRemote(r)
       }
       return terminal(r) ? r.phase : 'pending'
@@ -945,24 +1012,35 @@ export class Session {
       return 'pending'
     }
   }
+  private stopFeedback(r?: Run) {
+    this.startIssue = this.note = ''
+    if (this.pendingStart) this.startIssue = unknownStart
+    else if (this.pendingStop) this.note = 'Stop unconfirmed · charges may continue'
+    else if (r?.phase === 'rejected') this.startIssue = startFailure(r, false)
+    else this.note = 'Stop confirmed'
+  }
   async retryStop() {
-    if (!this.summary || this.active || this.stopping) return
+    if (!this.summary || this.active || this.stopping || this.busy) return
+    this.stopping = true
+    this.notify()
     this.mode = 'live'
     const unlock = await ownRecord(this.summary.id)
     if (!unlock) {
+      this.stopping = false
       this.error = 'Another tab is using this record'
       this.notify()
       return
     }
     try {
-      this.stopping = true
-      this.notify()
-      this.summary.stop = await this.finish(this.currentId, this.summary.epoch)
-      this.note = this.pendingStop ? 'Stop unconfirmed · charges may continue' : 'Stop confirmed'
+      this.error = ''
+      const deadline = this.pendingStart || !this.agent ? performance.now() + startupBudget : undefined
+      this.summary.stop = await this.finish(this.currentId, this.summary.epoch, deadline)
+      this.stopFeedback(this.agent)
       if (!this.pendingStop) {
         this.summary.ended ??= Date.now()
         this.summary.interrupted = false
       }
+      if (this.startIssue) this.phase = 'Ready'
       await this.persist()
     } finally {
       this.stopping = false
@@ -990,26 +1068,29 @@ export class Session {
     this.setPhase('Microphone off · closing')
     const link = this.transport,
       summary = this.mode === 'live' && this.unlock ? this.summary : undefined
-    const shouldStop = summary && this.metrics.remote !== undefined
+    const known = this.agent && terminal(this.agent) ? this.agent.phase : undefined
+    const shouldStop = summary && summary.createdRemote && this.metrics.remote !== undefined && !known
+    const deadline = this.startDeadline || undefined
+    const drain = shouldStop && !deadline
     // Allow the STT bot to flush the last utterance while the RTC receiver is still joined.
     const remote = shouldStop
-      ? (summary.engine === 'stt' && link ? wait(1200) : Promise.resolve()).then(() =>
-          this.finish(this.currentId, summary.epoch))
-      : Promise.resolve('Not started')
+      ? (drain && summary.engine === 'stt' && link ? wait(1200) : Promise.resolve()).then(() =>
+          this.finish(summary.runId ?? summary.id, summary.epoch, deadline))
+      : Promise.resolve(known ?? 'Not started')
     if (summary) {
       summary.ended = Date.now()
       summary.elapsed = this.elapsed
       summary.interrupted = interrupt
-      summary.stop = shouldStop ? 'pending' : 'Not started'
+      summary.stop = shouldStop ? 'pending' : known ?? 'Not started'
       // Do not classify deliberate leave/logout events as a new outage.
       if (!interrupt) recordConnection(summary, undefined, summary.ended)
       void this.persist()
     }
     if (link) {
       void link.unpublish().catch(() => {})
-      if (shouldStop) await wait(1800)
-      await within(link.close(), 4500, 'Closing SDKs').catch((e) => {
-        this.error = safeError(e)
+      if (drain) await wait(1800)
+      await within(link.close(), deadline ? Math.min(4500, remaining(deadline)) : 4500, 'Closing SDKs').catch((e) => {
+        if (!deadline) this.error = safeError(e)
       })
       Object.assign(this.metrics, link.metrics)
       this.transport = undefined
@@ -1021,11 +1102,13 @@ export class Session {
       await this.store.flush()
     }
     if (!summary && this.mode === 'mic') this.elapsed = this.summary?.elapsed ?? 0
-    if (outcome === 'pending') this.note = 'Stop unconfirmed · charges may continue'
+    if (outcome === 'pending') this.stopFeedback()
+    else if (this.startIssue === unknownStart && this.agent) this.startIssue = startFailure(this.agent, false)
+    this.startDeadline = 0
     this.release()
     this.stopping = false
     this.setPhase(
-      outcome === 'pending' ? 'Check remote status' : this.interrupted ? 'Interrupted' : 'Microphone off',
+      this.startIssue ? 'Ready' : outcome === 'pending' ? 'Check remote status' : this.interrupted ? 'Interrupted' : 'Microphone off',
     )
     this.tab.postMessage('changed')
     await this.refresh()

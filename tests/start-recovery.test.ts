@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import { startFailure, startupStats } from '../src/startup.ts'
+import { Session } from '../worker/index.ts'
+import { recoveryDelay, terminal, type Run } from '../worker/lifecycle.ts'
+
+// Run the real Worker lifecycle against an in-memory store and a stubbed provider.
+function fixture(engine: 'v2vt' | 'stt') {
+  const key = () => randomBytes(16).toString('hex')
+  const id = key()
+  let task: Run
+  let alarm = 0
+  const state = {
+    blockConcurrencyWhile: (fn: () => Promise<unknown>) => fn(),
+    storage: {
+      get: async () => structuredClone(task),
+      put: async (_key: string, value: Run) => {
+        task = structuredClone(value)
+      },
+      setAlarm: async (when: number) => {
+        alarm = when
+      },
+    },
+  } as unknown as DurableObjectState
+  const session = new Session(state, {
+    AGORA_APP_ID: key(),
+    AGORA_APP_CERTIFICATE: key(),
+    ENABLE_AGENT: 'yes',
+    SERVICE_PROFILE: JSON.stringify({ path: '/api/example/v1/projects', properties: {} }),
+    RUNS: {} as DurableObjectNamespace,
+  })
+  const call = async (op: string) => {
+    const response = await session.fetch(
+      new Request('https://task.invalid/api/' + op, {
+        method: 'POST',
+        body: JSON.stringify({ id, engine, source: 'auto', target: 'zh-CN', epoch: 1, test: false }),
+      }),
+    )
+    assert.equal(response.status, 200)
+    return (await response.json()) as Run
+  }
+  return { call, alarm: () => session.alarm(), read: () => task, deadline: () => alarm }
+}
+
+for (const engine of ['stt', 'v2vt'] as const) {
+  test(engine + ' explicit refusal is terminal, idempotent and retains only a safe start code', async (t) => {
+    const f = fixture(engine)
+    const calls: string[] = []
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+      calls.push(new URL(url).pathname.split('/').pop()!)
+      return Response.json(
+        { code: 'INVALID_ARGUMENT', message: 'private input', reason: 'PrivateWord' },
+        { status: 400 },
+      )
+    })
+    await f.call('prepare')
+    const run = await f.call('start')
+    assert.equal(run.phase, 'rejected')
+    assert.equal(run.proof, 'Explicit rejection')
+    assert.equal(run.startHttp, 400)
+    assert.equal(run.startError, 'INVALID_ARGUMENT')
+    assert.match(startFailure(run, false), /HTTP 400.*specific source language/)
+    assert.doesNotMatch(JSON.stringify(run), /private/i)
+    assert.equal((await f.call('start')).phase, 'rejected')
+    assert.equal((await f.call('stop')).leaveHttp, undefined)
+    assert.deepEqual(calls, ['join'])
+  })
+}
+
+test('STT empty recovery list never confirms shutdown or erases the join error, even after a late match', async (t) => {
+  const f = fixture('stt')
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  let found = false
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const u = new URL(url)
+    const op = u.pathname.split('/').pop()!
+    calls.push(op)
+    if (op === 'join') return Response.json({ reason: 'PrivateWord' }, { status: 503 })
+    if (op === 'agents') {
+      const list =
+        found && u.searchParams.get('state') === '2'
+          ? [{ agent_id: 'late-agent', status: 'RUNNING', channel: f.read().channel }]
+          : []
+      return Response.json({ data: { list } })
+    }
+    if (op === 'leave') return new Response(null, { status: 204 })
+    if (op === 'late-agent') return Response.json({ agent_id: 'late-agent', status: 'STOPPED' })
+    throw Error('Unexpected fixture request')
+  })
+  await f.call('prepare')
+  await f.call('start')
+  const pending = await f.call('stop')
+  assert.equal(pending.phase, 'stopping')
+  assert.equal(pending.lastHttp, 200)
+  assert.equal(pending.reason, 'NO_MATCH')
+  assert.equal(pending.startHttp, 503)
+  assert.equal(pending.startError, 'HTTP_503')
+  assert.equal(pending.leaveHttp, undefined)
+  assert.equal(pending.proof, undefined)
+  assert.ok(!terminal(pending))
+  assert.equal(startupStats({ ...pending, startHttp: undefined, startError: undefined }).startHttp, '—')
+  now += 3600000
+  await f.alarm()
+  assert.equal(f.deadline() - now, 3600000)
+  assert.equal(recoveryDelay({ ...pending, agentId: 'known' }, now), 15000)
+  assert.ok(!terminal(f.read()))
+  now = f.deadline()
+  found = true
+  await f.alarm()
+  const stopped = await f.call('status')
+  assert.equal(stopped.phase, 'stopped')
+  assert.equal(stopped.proof, 'Status query: STOPPED')
+  assert.equal(stopped.startHttp, 503)
+  assert.equal(stopped.startError, 'HTTP_503')
+  assert.equal(stopped.leaveHttp, 204)
+  assert.equal(stopped.lastHttp, 200)
+  assert.equal(calls.filter((op) => op === 'join').length, 1)
+  assert.equal(calls.filter((op) => op === 'leave').length, 1)
+})
+
+test('a timeout or a successful response without an ID stays uncertain on both engines', async (t) => {
+  let timeout = true
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/join')) {
+      if (timeout) throw new DOMException('private detail', 'TimeoutError')
+      return Response.json({ error: { code: 'UNSUPPORTED_LANGUAGE', message: 'private input' } })
+    }
+    return Response.json({ data: { list: [] } })
+  })
+  for (const engine of ['stt', 'v2vt'] as const) {
+    for (timeout of [true, false]) {
+      const f = fixture(engine)
+      await f.call('prepare')
+      const run = await f.call('start')
+      assert.ok(!terminal(run) && run.requested)
+      assert.equal(run.reason, 'NO_MATCH')
+      assert.equal(run.startError, timeout ? 'UPSTREAM_TIMEOUT' : 'UNSUPPORTED_LANGUAGE')
+      assert.equal(run.startHttp, timeout ? 0 : 200)
+      assert.equal(run.lastHttp, 200)
+      assert.equal(run.leaveHttp, undefined)
+      assert.doesNotMatch(JSON.stringify(run), /private/i)
+      assert.equal(startupStats(run).startReason, timeout ? 'Timed out' : 'Unsupported language.')
+    }
+  }
+})
