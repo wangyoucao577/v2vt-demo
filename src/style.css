@@ -358,8 +358,17 @@ header {
 }
 .mobile-top,
 .dismiss,
+.toolbar-diagnostics,
 .toolbar > .menu {
   display: none;
+}
+.toolbar-diagnostics {
+  min-width: 44px;
+  gap: 8px;
+  padding-inline: 12px;
+  color: var(--accent);
+  background: var(--faint);
+  border: 1px solid var(--line);
 }
 .icon {
   padding: 10px;
@@ -925,6 +934,22 @@ aside button {
   }
   .toggle {
     font-size: 14px;
+  }
+}
+@media (min-width: 960px) and (min-height: 521px) {
+  .nav-diagnostics {
+    display: none;
+  }
+  .toolbar {
+    flex-wrap: nowrap;
+  }
+  .toolbar-diagnostics {
+    display: inline-flex;
+  }
+}
+@media (max-width: 1279px) {
+  .toolbar-diagnostics span {
+    display: none;
   }
 }
 @media (max-width: 850px) {

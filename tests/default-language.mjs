@@ -127,7 +127,9 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         target: 'zh-CN',
       })
       assert.deepEqual(menu, {
-        labels: ['Live translation', 'History', 'Diagnostics', 'Settings'],
+        labels: isMobile
+          ? ['Live translation', 'History', 'Diagnostics', 'Settings']
+          : ['Live translation', 'History', 'Settings'],
         language: 'en-US',
         label: ['English'],
       })

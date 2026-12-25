@@ -16,7 +16,7 @@ async function measure(page, live) {
     const controls = []
     const problems = []
     const selector =
-      'header, .toolbar, .lang, .toggle, .size, footer, .status, .actions button, .empty h1, .empty button'
+      'header, .toolbar, .toolbar-diagnostics, .lang, .toggle, .size, footer, .status, .actions button, .empty h1, .empty button'
     for (const el of document.querySelectorAll(selector)) {
       const { x, y, width, height, right, bottom } = el.getBoundingClientRect()
       if (!width) continue
@@ -98,6 +98,7 @@ export async function checkMobileLayout(browser, url, mockRoute, dir) {
           assert.deepEqual(state.problems, [], name + ' ' + state.problems)
           assert.equal(state.language, lang)
           assert.ok(await button(zh ? '打开菜单' : 'Open menu').isVisible())
+          assert.ok(await page.locator('.toolbar-diagnostics').isHidden())
           assert.equal(
             state.action,
             live ? (zh ? '结束同传' : 'Stop Translation') : zh ? '开始同传' : 'Start Translation',
@@ -117,9 +118,11 @@ export async function checkDesktopLayout(page, dir, live) {
   const original = page.viewportSize()
   const nav = page.getByRole('navigation')
   const desktops = [
+    [960, 640],
     [1024, 768],
     [1099, 700],
     [1100, 700],
+    [1280, 720],
     [1366, 768],
     [1920, 1080],
   ]
@@ -136,6 +139,20 @@ export async function checkDesktopLayout(page, dir, live) {
       assert.equal(state.language, lang)
       assert.equal(state.sidebar, width >= 1100)
       assert.ok(state.readerHeight > height / 2)
+      const diagnostics = page.locator('header').getByRole('button', { name: zh ? '诊断' : 'Diagnostics' })
+      assert.ok(await diagnostics.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const size = document.querySelector('.size').getBoundingClientRect()
+        return box.width >= 44 && box.height >= 44 && box.x >= size.right && box.y < 40 &&
+          innerWidth - box.right < 64 && button.contains(document.elementFromPoint(box.x + 22, box.y + 22))
+      }), name)
+      assert.ok(await page.locator('.rail .nav-diagnostics').isHidden())
+      if (width === 1100 || width === 1366) {
+        await diagnostics.click()
+        await page.getByRole('dialog', { name: zh ? '诊断' : 'Diagnostics' }).waitFor()
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      }
       if (!state.sidebar) {
         await page.getByRole('button', { name: zh ? '打开菜单' : 'Open menu' }).click()
       }

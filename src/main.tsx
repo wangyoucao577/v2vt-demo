@@ -153,7 +153,7 @@ function Nav({
         ))}
       </div>
       <div className="navbottom">
-        <button onClick={() => panel('diagnostics')}>
+        <button className="nav-diagnostics" onClick={() => panel('diagnostics')}>
           <Activity />
           {t('Diagnostics')}
         </button>
@@ -567,6 +567,15 @@ function App() {
                   ))}
                 </select>
               </label>
+              <button
+                className="toolbar-diagnostics"
+                aria-label={t('Diagnostics')}
+                title={t('Diagnostics')}
+                onClick={() => changePanel('diagnostics')}
+              >
+                <Activity />
+                <span>{t('Diagnostics')}</span>
+              </button>
             </div>
           </div>
         </header>

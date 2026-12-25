@@ -563,6 +563,10 @@
       {
         "level": "L1",
         "ref": "f28-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f28-toolbar-diagnostics-01"
       }
     ]
   },
