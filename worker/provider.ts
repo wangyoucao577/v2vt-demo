@@ -69,7 +69,7 @@ export async function request(
         ? {}
         : undefined
   const encoded = body ? JSON.stringify(body) : undefined
-  if (op === 'join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)))
+  if (op === 'join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)), base + path)
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
     redirect: 'manual',

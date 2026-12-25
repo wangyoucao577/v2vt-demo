@@ -1080,6 +1080,18 @@ aside button {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.request-url-heading {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+}
+.request-url {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
 .start-request .basic-heading {
   flex-wrap: wrap;
 }

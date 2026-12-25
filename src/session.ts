@@ -47,6 +47,7 @@ export class Session {
   checked = ''
   sdkCheck = ''
   startRequest = ''
+  startUrl = ''
   phase = 'Ready'
   error = ''
   startIssue = ''
@@ -165,6 +166,7 @@ export class Session {
     remember('engine', engine)
     this.checked = this.sdkCheck = this.error = this.note = ''
     this.startRequest = ''
+    this.startUrl = ''
     if (!this.pendingStart) this.startIssue = ''
     this.metrics = {}
     this.firstNoCaptions = undefined
@@ -302,6 +304,7 @@ export class Session {
     this.elapsed = 0
     this.startIssue = this.error = this.note = ''
     this.startRequest = ''
+    this.startUrl = ''
     this.store = new Queue()
     this.agent = undefined
     sessionStorage.removeItem('tyLast')
@@ -359,6 +362,7 @@ export class Session {
     this.agent = undefined
     this.summary = run
     this.startRequest = run.startRequest ?? ''
+    this.startUrl = run.startUrl ?? ''
     if (!run.ended || run.interrupted || run.stop === 'pending') {
       this.engine = run.engine ?? 'v2vt'
       this.source = run.source
@@ -575,7 +579,9 @@ export class Session {
     this.agent = r
     if (r.startRequest) {
       this.startRequest = r.startRequest
+      this.startUrl = r.startUrl ?? ''
       if (this.summary) this.summary.startRequest = r.startRequest
+      if (this.summary) this.summary.startUrl = r.startUrl
     }
     if (this.summary) {
       if (terminal(r) || r.agentId || r.phase === 'running') delete this.summary.startUnconfirmed
@@ -708,6 +714,7 @@ export class Session {
     this.firstNoCaptions = undefined
     this.agent = undefined
     this.startRequest = ''
+    this.startUrl = ''
     this.lastSound = this.loudSince = 0
     this.connectionWarning = ''
     this.heartbeatAt = 0

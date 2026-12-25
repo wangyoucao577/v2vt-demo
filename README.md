@@ -14,7 +14,7 @@ STT uses the same microphone and bilingual reader. Enable Real-Time Speech-to-Te
 
 Open the vocabulary section below the engine in **Settings**. Enter recognition keywords or phrases one per line. V2VT also accepts translation terms, one `source=translation` pair per line, and free-form context. STT shares the keywords and leaves the other saved fields intact. Enable the fields you want and select **Save**. To remove a field, select **Clear** and save again.
 
-This browser stores the saved vocabulary separately for each signed-in account. Enabled fields are sent to Agora for the next new translation. They are not included in saved history or diagnostic reports. Provider limits and language availability still apply. Use separate browser profiles on shared devices.
+This browser stores the saved vocabulary separately for each signed-in account. Enabled fields are sent to Agora for the next new translation and retained in its request snapshot for diagnostics. Default diagnostic reports exclude that snapshot. Provider limits and language availability still apply. Use separate browser profiles on shared devices.
 
 ## Try it locally
 
@@ -32,7 +32,7 @@ On desktop, drag the sidebar divider to resize it or double-click to restore its
 
 On desktop, open **Diagnostics** at the top right. On a phone, open the menu first. In **History**, select **⋯** beside a record to rename it or delete it without opening it. Deleting a finished record requires confirmation and removes its captions from this browser.
 
-**Diagnostics → Start request body** shows the captured JSON for the current translation's latest start, with a separate copy button. Credentials, IDs, personal vocabulary and other text values are masked. Older records without a captured request show an empty state. Default diagnostic reports exclude this snapshot.
+**Diagnostics → Start request body** shows the captured JSON and Join API URL for the current translation's latest start, with separate copy buttons. Only credential fields such as keys, tokens, secrets and passwords are masked. Other values, including channel names, UIDs, vocabulary and provider options, remain visible. Older snapshots keep the masking applied when they were captured. Default diagnostic reports exclude the snapshot and URL.
 
 **History → Clear all** permanently removes all local translation records and captions in this browser profile, including interrupted sessions and entries marked **Check stop**. Finish live sessions and save pending changes first. Review the count before confirming. Clearing history leaves your preferences and vocabulary intact. It cannot stop a remote task or confirm the end of billing.
 

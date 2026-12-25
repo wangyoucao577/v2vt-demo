@@ -21,6 +21,7 @@ for (const engine of ['v2vt', 'stt'] as const) {
   test(engine + ' snapshots the exact serialized join body before a failed outbound request', async (t) => {
     let snapshot = ''
     let outbound = ''
+    let capturedUrl = ''
     let calls = 0
     const secret = 'fixture-credential'
     const config = JSON.stringify({
@@ -28,13 +29,15 @@ for (const engine of ['v2vt', 'stt'] as const) {
       properties: {
         llm: { model: 'fixture-model', temperature: 0.3, api_key: secret },
         advanced_features: { enable_debug: false },
+        parameters: { cascading_graph: 'fixture-graph', data_channel: 'rtc', preset: 'fixture-preset' },
       },
     })
-    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
       calls++
       assert.ok(snapshot, 'Capture must precede the network request')
       outbound = String(init.body)
       assert.equal(snapshot, redactRequest(JSON.parse(outbound)))
+      assert.equal(capturedUrl, url)
       return Response.json({}, { status: 400 })
     })
     const result = await request(
@@ -48,69 +51,105 @@ for (const engine of ['v2vt', 'stt'] as const) {
         terms: [{ source: 'fixture-source', target: 'fixture-target' }],
         context: 'fixture-context',
       },
-      async (body) => {
+      async (body, url) => {
         snapshot = body
+        capturedUrl = url
       },
     )
     assert.equal(calls, 1)
     assert.ok(result.rejected)
-    for (const value of [
-      secret,
-      run.channel,
-      run.name,
-      String(run.uid),
-      String(run.agent),
-      'fixture-app',
-      'fixture-vocabulary',
-      'fixture-context',
-      'fixture-model',
-      'fixture-source',
-    ]) {
-      assert.ok(!snapshot.includes(value), 'Snapshot leaked a private value')
-    }
+    assert.ok(!snapshot.includes(secret), 'Snapshot leaked a credential')
+    const api = engine === 'stt' ? '/api/speech-to-text/v1/projects/' : '/api/sample/v1/projects/'
+    assert.equal(capturedUrl, 'https://api.agora.io' + api + 'fixture-app/join')
     const body = JSON.parse(snapshot)
-    assert.equal(body.name, '[REDACTED]')
+    assert.equal(body.name, engine === 'stt' ? run.channel : run.name)
     if (engine === 'stt') {
       assert.deepEqual(body.languages, ['auto'])
       assert.equal(body.maxIdleTime, 30)
       assert.equal(body.rtcConfig.enableJsonProtocol, true)
       assert.equal(body.rtcConfig.pubBotToken, '[REDACTED]')
       assert.deepEqual(body.translateConfig.languages, [{ source: 'auto', target: ['zh-CN'] }])
-      assert.equal(body.keywords, '[REDACTED]')
+      assert.deepEqual(body.keywords, ['fixture-vocabulary'])
+      assert.equal(body.rtcConfig.channelName, run.channel)
+      assert.equal(body.rtcConfig.pubBotUid, String(run.agent))
+      assert.deepEqual(body.rtcConfig.subscribeAudioUids, [String(run.uid)])
       assert.ok(!('properties' in body))
     } else {
-      assert.equal(body.properties.channel, '[REDACTED]')
+      assert.equal(body.properties.channel, run.channel)
+      assert.equal(body.properties.agent_rtc_uid, String(run.agent))
       assert.equal(body.properties.token, '[REDACTED]')
       assert.equal(body.properties.enable_string_uid, false)
       assert.equal(body.properties.idle_timeout, 120)
       assert.equal(body.properties.asr.language, 'auto')
       assert.equal(body.properties.translation.language, 'zh-CN')
-      assert.equal(body.properties.translation.context, '[REDACTED]')
+      assert.equal(body.properties.translation.context, 'fixture-context')
+      assert.deepEqual(body.properties.translation.terms, [
+        { source: 'fixture-source', target: 'fixture-target' },
+      ])
+      assert.deepEqual(body.properties.asr.keywords, ['fixture-vocabulary'])
+      assert.equal(body.properties.llm.model, 'fixture-model')
       assert.equal(body.properties.llm.api_key, '[REDACTED]')
       assert.equal(body.properties.llm.temperature, 0.3)
       assert.deepEqual(body.properties.tts, { enable: false })
+      assert.deepEqual(body.properties.parameters, {
+        cascading_graph: 'fixture-graph',
+        data_channel: 'rtc',
+        preset: 'fixture-preset',
+      })
     }
   })
 }
 
-test('unknown text, nested credentials and untrusted language strings are masked', () => {
-  const text = redactRequest({
-    languages: ['en-US', 'fixture-private-language'],
-    properties: {
-      parameters: {
-        secret: { private: 1 },
-        key: 123,
-        url: 'https://example.invalid/private',
-        model: 'fixture-text',
-        nested: [{ prompt: 'fixture-prompt', flag: true }],
-      },
-      translation: { language: 'fixture-private-language' },
-    },
-  })
-  const safe = JSON.parse(text)
-  assert.deepEqual(safe.languages, ['en-US', '[REDACTED]'])
-  assert.equal(safe.properties.parameters.secret, '[REDACTED]')
-  assert.equal(safe.properties.parameters.key, '[REDACTED]')
-  assert.equal(safe.properties.parameters.nested[0].flag, true)
-  assert.doesNotMatch(text, /fixture-|example[.]invalid/)
+test('credential names are masked recursively without modifying ordinary parameters or large arrays', () => {
+  const ordinary = {
+    languages: ['en-US', 'fixture-language'],
+    llm: {},
+    keywords: ['fixture-word'],
+    parameters: { cascading_graph: 'fixture-graph', data_channel: 'rtc', model: 'fixture-model' },
+    prompt: 'fixture-prompt',
+    context: 'fixture-context',
+    terms: [{ source: 'A', target: 'B' }],
+    channel: 'fixture-channel',
+    uid: 123,
+    appId: 'fixture-app',
+    max_tokens: 4096,
+    token_type: 'fixture-type',
+    enableTokenRenewal: true,
+    'custom.param': 'fixture-custom',
+    values: Array.from({ length: 1200 }, (_, i) => 'item-' + i),
+  }
+  assert.deepEqual(JSON.parse(redactRequest(ordinary)), ordinary)
+  const fields = [
+    'key',
+    'API_KEY',
+    'api-key',
+    'apiKey',
+    'accessKeyId',
+    'pubBotToken',
+    'rtcToken',
+    'token',
+    'refresh_token',
+    'clientSecret',
+    'secret',
+    'privateKey',
+    'appCertificate',
+    'password',
+    'passwd',
+    'passphrase',
+    'credentials',
+    'Authorization',
+    'Cookie',
+  ]
+  for (const field of fields) {
+    const safe = JSON.parse(
+      redactRequest({
+        ...ordinary,
+        nested: [{ [field]: 'fixture-credential', keywords: ['fixture-word'] }],
+      }),
+    )
+    assert.equal(safe.nested[0][field], '[REDACTED]', field)
+    assert.deepEqual(safe.nested[0].keywords, ordinary.keywords)
+    delete safe.nested
+    assert.deepEqual(safe, ordinary)
+  }
 })

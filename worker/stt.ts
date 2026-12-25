@@ -22,7 +22,7 @@ export async function sttRequest(
   const base = 'https://api.agora.io/api/speech-to-text/v1/projects/' + app
   const call = async (path: string, method = 'GET', body?: unknown) => {
     const encoded = body ? JSON.stringify(body) : undefined
-    if (path === '/join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)))
+    if (path === '/join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)), base + path)
     const response = await fetch(base + path, {
       method,
       redirect: 'manual',

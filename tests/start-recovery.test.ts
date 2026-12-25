@@ -62,14 +62,16 @@ for (const engine of ['stt', 'v2vt'] as const) {
     assert.equal(run.startError, 'INVALID_ARGUMENT')
     const snapshot = run.startRequest!
     assert.ok(snapshot)
-    assert.ok(!snapshot.includes(run.channel))
-    assert.equal(JSON.parse(snapshot).name, '[REDACTED]')
+    assert.ok(snapshot.includes(run.channel))
+    assert.equal(JSON.parse(snapshot).name, run.name)
+    assert.ok(run.startUrl?.endsWith('/join'))
     assert.match(startFailure(run, false), /HTTP 400.*specific source language/)
     assert.doesNotMatch(JSON.stringify(run), /private/i)
     assert.equal((await f.call('start')).phase, 'rejected')
     const stop = await f.call('stop')
     assert.equal(stop.leaveHttp, undefined)
     assert.equal(stop.startRequest, snapshot)
+    assert.equal(stop.startUrl, run.startUrl)
     assert.deepEqual(calls, ['join'])
   })
 }

@@ -308,7 +308,7 @@ function Diagnostics() {
         </button>
       </div>
       {result && <p role="status">{t(result)}</p>}
-      <StartRequest body={s.startRequest} engine={s.summary?.engine ?? s.engine} />
+      <StartRequest body={s.startRequest} url={s.startUrl} engine={s.summary?.engine ?? s.engine} />
       <div className="diag">
         <p>
           {new Date().toLocaleString(locale())}
