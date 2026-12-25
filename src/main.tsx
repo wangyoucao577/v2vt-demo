@@ -522,6 +522,7 @@ function App() {
                 aria-controls="history-sidebar"
                 onClick={toggleSidebar}
               >
+                <Mark />
                 <PanelLeftOpen />
               </button>
             )}
