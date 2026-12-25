@@ -132,6 +132,16 @@ const zh: Record<string, string> = {
   'Finish the translation and confirm it has stopped before deleting.': '请先结束同传并确认已停止，再删除记录。',
   'This record changed or is in use. Reopen its actions and try again.': '这条记录已更改或正在使用，请重新打开操作菜单后再试。',
   'Delete record': '删除记录',
+  'Clear all': '清空全部',
+  'Clear all history?': '清空全部历史记录？',
+  'This permanently deletes 1 record and its captions from this browser.':
+    '将永久删除此浏览器中的 1 条记录及其字幕。',
+  'This permanently deletes {{total}} records and their captions from this browser.':
+    '将永久删除此浏览器中的 {{total}} 条记录及其字幕。',
+  'Active, unsaved or unconfirmed records will be kept ({{total}}).':
+    '将保留 {{total}} 条进行中、未保存或尚未确认停止的记录。',
+  'History changed or is in use. Nothing was deleted. Reopen Clear all to try again.':
+    '历史记录已更改或正在使用，未删除任何记录。请重新打开“清空全部”后再试。',
   'Delete this local record?': '删除这条本机记录？',
   'This permanently deletes the text from this browser.': '此浏览器中的这条记录将被永久删除。',
   Delete: '删除',

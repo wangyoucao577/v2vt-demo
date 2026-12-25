@@ -9,7 +9,6 @@ import {
   Copy,
   Download,
   Globe,
-  History as Clock,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -113,6 +112,10 @@ function Nav({
   panel: (n: Panel) => void
 }) {
   const { t } = useTranslation()
+  const confirmClear = () => {
+    const records = s.history.filter((r) => s.canRemove(r))
+    if (records.length) onAction({ kind: 'clear', records, kept: s.history.length - records.length })
+  }
   return (
     <nav aria-label={t('History')}>
       <div className="brand">
@@ -136,7 +139,9 @@ function Nav({
       </button>
       <div className="history-label">
         <b>{t('History')}</b>
-        <Clock size={17} />
+        <button disabled={!s.history.some((r) => s.canRemove(r))} onClick={confirmClear}>
+          {t('Clear all')}
+        </button>
       </div>
       <div className="records">
         {!s.history.length && <p className="no-history">{t('No history on this device')}</p>}
@@ -984,9 +989,11 @@ function App() {
       {action && (
         <RecordDialog
           action={action}
-          date={dt(action.record.started)}
+          date={action.kind === 'clear' ? '' : dt(action.record.started)}
           onSave={(name) =>
-            action.kind === 'rename' ? s.rename(action.record, name) : s.remove(action.record)
+            action.kind === 'rename'
+              ? s.rename(action.record, name)
+              : s.remove(action.kind === 'clear' ? action.records : [action.record])
           }
           onClose={() => setAction(undefined)}
         />

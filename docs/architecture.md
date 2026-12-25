@@ -22,7 +22,9 @@ Personal vocabulary uses an account-specific key in a separate IndexedDB databas
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.
 
-The reader follows new content until a user moves back. Toggling a language affects presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding. History deletion is scoped to one completed record.
+The reader follows new content until a user moves back. Toggling a language affects presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
+
+Single and bulk deletion operate on the completed records selected when the confirmation opens. The browser acquires per-record locks where supported and rechecks each record in one IndexedDB transaction before removing summaries and their captions together. A concurrent rename or resumed task cancels the batch. New records are outside its scope.
 
 ## Recovery decisions
 

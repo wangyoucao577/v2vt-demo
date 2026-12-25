@@ -262,9 +262,17 @@ nav .selected {
 }
 .history-label {
   justify-content: space-between;
-  padding: 38px 14px 11px;
+  padding: 24px 0 2px 13px;
   color: var(--sub);
   font-size: 0.875rem;
+}
+.history-label button {
+  width: auto;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+}
+.history-label button:enabled:is(:hover, :focus-visible) {
+  color: var(--stop);
 }
 .records,
 .panel-body {
@@ -1651,7 +1659,7 @@ aside button {
     height: 48px;
   }
   .menu .history-label {
-    padding: 8px 14px;
+    padding-block: 0;
   }
   .menu nav {
     overflow: auto;

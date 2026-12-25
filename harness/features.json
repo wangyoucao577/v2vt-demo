@@ -535,6 +535,10 @@
       {
         "level": "L1",
         "ref": "f24-list-actions-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f24-clear-history-01"
       }
     ]
   },

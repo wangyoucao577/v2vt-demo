@@ -3,7 +3,8 @@ import { Ellipsis, Pencil, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { titleLimit, type Summary } from './storage.ts'
 
-export type RecordAction = { kind: 'rename' | 'delete'; record: Summary }
+type SingleAction = { kind: 'rename' | 'delete'; record: Summary }
+export type RecordAction = SingleAction | { kind: 'clear'; records: readonly Summary[]; kept: number }
 
 type ActionsProps = {
   record: Summary
@@ -60,7 +61,7 @@ export function RecordActions({ record, name, removable, onChoose }: ActionsProp
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
   }
-  const choose = (kind: RecordAction['kind']) => {
+  const choose = (kind: SingleAction['kind']) => {
     dismiss()
     onChoose({ kind, record })
   }
@@ -140,7 +141,8 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const fieldId = useId()
-  const [name, setName] = useState(action.record.title ?? '')
+  const clear = action.kind === 'clear'
+  const [name, setName] = useState(clear ? '' : action.record.title ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const rename = action.kind === 'rename'
@@ -161,7 +163,12 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
     setBusy(true)
     try {
       if (await onSave(name.trim())) onClose()
-      else setError('This record changed or is in use. Reopen its actions and try again.')
+      else
+        setError(
+          clear
+            ? 'History changed or is in use. Nothing was deleted. Reopen Clear all to try again.'
+            : 'This record changed or is in use. Reopen its actions and try again.',
+        )
     } catch {
       setError('Storage unavailable')
     } finally {
@@ -173,7 +180,7 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
     <dialog
       ref={dialog}
       className="record-dialog"
-      aria-label={t(rename ? 'Rename record' : 'Delete record')}
+      aria-label={t(clear ? 'Clear all history?' : rename ? 'Rename record' : 'Delete record')}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) onClose()
@@ -190,7 +197,7 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
         }}
       >
         <div className="panel-title">
-          <h2>{t(rename ? 'Rename record' : 'Delete this local record?')}</h2>
+          <h2>{t(clear ? 'Clear all history?' : rename ? 'Rename record' : 'Delete this local record?')}</h2>
           <button
             type="button"
             className="icon"
@@ -202,7 +209,24 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
           </button>
         </div>
         <div className="panel-body">
-          {rename ? (
+          {clear ? (
+            <>
+              <strong>
+                {action.records.length === 1
+                  ? t('This permanently deletes 1 record and its captions from this browser.')
+                  : t('This permanently deletes {{total}} records and their captions from this browser.', {
+                      total: action.records.length,
+                    })}
+              </strong>
+              {action.kept > 0 && (
+                <p>
+                  {t('Active, unsaved or unconfirmed records will be kept ({{total}}).', {
+                    total: action.kept,
+                  })}
+                </p>
+              )}
+            </>
+          ) : rename ? (
             <>
               <label htmlFor={fieldId}>{t('Record name')}</label>
               <input
@@ -234,7 +258,7 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
               {t('Cancel')}
             </button>
             <button type="submit" className={rename ? 'primary' : 'danger'} disabled={disabled}>
-              {t(rename ? 'Save' : 'Delete')}
+              {t(clear ? 'Clear all' : rename ? 'Save' : 'Delete')}
             </button>
           </div>
         </div>

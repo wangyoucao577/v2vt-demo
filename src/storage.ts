@@ -86,20 +86,52 @@ export async function renameRecord(record: Summary, name: string) {
   return true
 }
 
-export async function removeRecord(record: Summary) {
-  const { id } = record
+export function finished(record: Summary) {
+  return !!record.ended && record.stop !== 'pending' && !record.startUnconfirmed
+}
+
+export async function removeRecords(records: readonly Summary[]) {
+  if (!records.length) return false
   const tx = (await db()).transaction(['runs', 'captions'], 'readwrite')
-  const summary = await tx.objectStore('runs').get(id)
-  if (!summary?.ended || summary.stop === 'pending') return false
-  if (summary.title !== record.title || summary.ended !== record.ended) return false
-  let cursor = await tx.objectStore('captions').index('run').openCursor(id)
-  while (cursor) {
-    await cursor.delete()
-    cursor = await cursor.continue()
+  const runs = tx.objectStore('runs')
+  const captions = tx.objectStore('captions')
+  try {
+    // Check the entire confirmation snapshot before writing. New records in
+    // other tabs are outside this transaction's deletion set.
+    const current = await Promise.all(records.map(({ id }) => runs.get(id)))
+    for (const [i, record] of records.entries()) {
+      const row = current[i]
+      if (
+        !row ||
+        !finished(row) ||
+        row.title !== record.title ||
+        row.started !== record.started ||
+        row.ended !== record.ended ||
+        row.stop !== record.stop ||
+        row.runId !== record.runId ||
+        row.epoch !== record.epoch ||
+        row.segment !== record.segment
+      ) {
+        await tx.done
+        return false
+      }
+    }
+    for (const { id } of records) {
+      const keys = await captions.index('run').getAllKeys(id)
+      await Promise.all([runs.delete(id), ...keys.map((key) => captions.delete(key))])
+    }
+    await tx.done
+    return true
+  } catch (error) {
+    // A synchronous failure can also happen after prior deletes were queued.
+    try {
+      tx.abort()
+    } catch {
+      // Already aborted by IndexedDB.
+    }
+    await tx.done.catch(() => {})
+    throw error
   }
-  await tx.objectStore('runs').delete(id)
-  await tx.done
-  return true
 }
 export async function ownRecord(id: string): Promise<(() => void) | null> {
   if (!navigator.locks) return () => {}
