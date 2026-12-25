@@ -269,6 +269,10 @@
       {
         "level": "L1",
         "ref": "f09-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f09-language-catalog-01"
       }
     ]
   },

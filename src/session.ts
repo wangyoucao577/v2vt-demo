@@ -1,7 +1,8 @@
 import { Microphone } from './input.ts'
 import { connectionLabels, connectionState, recordConnection } from './connections.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
-import { defaultPairs, isPair, type Config, type Engine } from './contract.ts'
+import { validDirection, isSource } from './languages.ts'
+import { defaultPairs, type Config, type Engine } from './contract.ts'
 import {
   inputStatus,
   merge,
@@ -112,28 +113,27 @@ export class Session {
   get interrupted() {
     return !!this.summary?.interrupted && !this.active && !this.stopping
   }
-  get pairs() {
-    return this.engine === 'stt' ? this.config.sttPairs ?? [] : this.config.pairs
-  }
   get validPair() {
-    return isPair(this.pairs, this.source, this.target)
+    return validDirection(this.source, this.target)
+  }
+  setDirection(source: string, target: string) {
+    if (this.configPending || this.busy || this.active || this.stopping || this.interrupted ||
+      !validDirection(source, target)) return
+    this.source = source
+    this.target = target
+    remember('source', source)
+    remember('target', target)
+    this.error = ''
+    this.notify()
   }
   get engineLocked() {
     return this.configPending || this.active || this.busy || this.stopping || this.pendingStop ||
       this.interrupted || this.switching || this.sdkCheck === 'Checking…' || this.checked === 'Checking…'
   }
-  private selectDirection() {
-    if (this.engine === 'v2vt') {
-      this.source = preference('source', 'en-US')
-      this.target = preference('target', 'zh-CN')
-    }
-    if (!this.validPair && this.pairs.length) [this.source, this.target] = this.pairs[0]
-  }
   selectEngine(engine: Engine) {
     if (this.engineLocked || engine === this.engine || (engine === 'stt' && !this.config.sttPairs?.length)) return
     this.engine = engine
     remember('engine', engine)
-    this.selectDirection()
     this.checked = this.sdkCheck = this.error = this.note = ''
     this.metrics = {}
     this.firstNoCaptions = undefined
@@ -278,7 +278,8 @@ export class Session {
       this.notify()
       this.config = await control<Config>('config', '')
       this.configPending = false
-      this.selectDirection()
+      if (!isSource(this.source)) this.source = 'en-US'
+      if (!this.validPair) this.target = this.source === 'zh-CN' ? 'en-US' : 'zh-CN'
       await Promise.all([this.list(), this.refresh()])
       const run = this.history.find((r) => r.id === last)
       if (!run) return
@@ -819,8 +820,14 @@ export class Session {
       if (!current()) return
       this.updateRemote(result)
       this.metrics.startMs = Math.round(performance.now() - before)
-      if (result.phase !== 'running')
-        throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase))
+      if (result.phase !== 'running') {
+        const hint = result.phase === 'rejected' && [400, 422].includes(result.lastHttp ?? 0)
+          ? ' · ' + (this.source === 'auto'
+            ? 'Check your settings or choose a specific source language.'
+            : 'Try another language pair or engine.')
+          : ''
+        throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase) + hint)
+      }
       this.syncConnection()
       this.setPhase(link.lastTranslation ? 'Translating' : 'Listening')
       this.renewalAt = Date.now() + 12 * 60000

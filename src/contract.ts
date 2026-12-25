@@ -1,4 +1,5 @@
 export type Engine = 'v2vt' | 'stt'
+// Compatibility fields for earlier clients. Current clients use the shared language catalog.
 export const sttPairs = [['en-US', 'zh-CN']]
 export const defaultPairs = [
   ['en-US', 'zh-CN'],

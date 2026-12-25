@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import {
   Activity,
   ArrowLeft,
-  ArrowRight,
   Check,
   ChevronDown,
   Copy,
@@ -28,10 +27,12 @@ import {
 import { Session } from './session.ts'
 import { gapLabel } from './connections.ts'
 import { readRun, type Summary } from './storage.ts'
-import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
+import { clock, locale, language, localText as txt, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
 import { captionSize, captionSizes, InterfaceScale, useInterfaceScale } from './TextSize.tsx'
 import { Sidebar } from './Sidebar.tsx'
+import { Direction } from './Direction.tsx'
+import { languageLabel } from './languages.ts'
 import { Reader } from './Reader.tsx'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
@@ -39,7 +40,7 @@ import { displayValue, groups, label, report } from './diagnostics.ts'
 import './style.css'
 
 const s = new Session()
-const lang = (key: string) => (languages[key] ? txt(languages[key]) : key)
+const lang = (key: string) => languageLabel(key, locale() === 'zh-CN')
 const sortRows = (rows: Row[]) =>
   rows.sort((a, b) => (a.segment ?? 0) - (b.segment ?? 0) || a.order - b.order)
 const dt = (n: number) =>
@@ -185,51 +186,6 @@ function Nav({
         </button>
       </div>
     </nav>
-  )
-}
-function LangSelect({ source, code, locked }: { source?: boolean; code: string; locked: boolean }) {
-  const pairs = s.pairs
-  const { t } = useTranslation()
-  const options = [
-    ...new Set(pairs.filter((p) => source || p[0] === s.source).map((p) => p[source ? 0 : 1])),
-  ]
-  if (!options.includes(code)) options.push(code)
-  options.sort((a, b) => Number(a === 'auto') - Number(b === 'auto'))
-  return (
-    <label
-      className="lang"
-      title={locked ? t('Change translation languages after stopping.') : lang(code)}
-    >
-      <span>{lang(code)}</span>
-      {!locked && (
-        <>
-          <ChevronDown size={17} />
-          <select
-            aria-label={t(source ? 'Source language' : 'Target language')}
-            value={code}
-            onChange={(e) => {
-              const value = e.currentTarget.value
-              if (source) {
-                s.source = value
-                if (!s.validPair) s.target = pairs.find((p) => p[0] === value)![1]
-              } else s.target = value
-              if (s.engine === 'v2vt') {
-                remember('source', s.source)
-                remember('target', s.target)
-              }
-              s.error = ''
-              s.notify()
-            }}
-          >
-            {options.map((x) => (
-              <option key={x} value={x}>
-                {lang(x)}
-              </option>
-            ))}
-          </select>
-        </>
-      )}
-    </label>
   )
 }
 function Toggle({ name, checked, set }: { name: string; checked: boolean; set: (a: boolean) => void }) {
@@ -568,18 +524,12 @@ function App() {
                 <PanelLeftOpen />
               </button>
             )}
-            <div className="direction">
-              <LangSelect
-                source
-                code={viewer?.source ?? s.source}
-                locked={s.configPending || locked || showHistory || s.interrupted}
-              />
-              <ArrowRight size={19} />
-              <LangSelect
-                code={viewer?.target ?? s.target}
-                locked={s.configPending || locked || showHistory || s.interrupted}
-              />
-            </div>
+            <Direction
+              source={viewer?.source ?? s.source}
+              target={viewer?.target ?? s.target}
+              locked={s.configPending || locked || showHistory || s.interrupted}
+              onChange={(source, target) => s.setDirection(source, target)}
+            />
             <div className="display">
               <Toggle
                 name="Original"
@@ -912,7 +862,7 @@ function App() {
                         <p className="engine-note">
                           {t(s.engineLocked ? 'Switch engines when idle.' :
                             !s.config.sttPairs?.length ? 'STT is unavailable.' :
-                            'STT supports English (US) to Simplified Chinese.')}
+                            'Some language combinations may be unavailable on the selected engine.')}
                         </p>
                       </section>
                       <section>

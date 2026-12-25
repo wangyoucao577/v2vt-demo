@@ -1,3 +1,4 @@
+import { chooseLanguage } from './selection.mjs'
 import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
@@ -38,9 +39,7 @@ export async function checkLanguageSwitch(browser, url, mockRoute, dir) {
       await page.getByText('Allow microphone access when prompted.').waitFor()
       const originalDocument = await page.evaluateHandle(() => document)
       const direction = mobile ? ['auto', 'zh-CN'] : ['en-US', 'ja-JP']
-      await page
-        .getByLabel(mobile ? 'Source language' : 'Target language')
-        .selectOption(mobile ? 'auto' : 'ja-JP')
+      await chooseLanguage(page, mobile ? 'Source language' : 'Target language', mobile ? 'auto' : 'ja-JP')
       await button(page, 'Test microphone').click()
       const alert = page.getByRole('alert')
       await alert.filter({ hasText: 'Microphone permission denied' }).waitFor()
@@ -66,7 +65,7 @@ export async function checkLanguageSwitch(browser, url, mockRoute, dir) {
           lang: await page.locator('html').getAttribute('lang'),
           title: await page.title(),
           controls: await texts(page, '.toggle, h1, .empty button, .status, .actions button'),
-          direction: await page.locator('.lang select').evaluateAll((nodes) => nodes.map((n) => n.value)),
+          direction: await page.locator('.direction .lang').evaluateAll((nodes) => nodes.map((n) => n.value)),
           labels: await texts(page, '.lang span'),
           error: await alert.innerText(),
           sameDocument: await originalDocument.evaluate((doc) => doc === document),

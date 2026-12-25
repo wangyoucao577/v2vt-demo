@@ -1,3 +1,4 @@
+import { chooseLanguage } from './selection.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { parseArgs } from 'node:util'
@@ -343,8 +344,8 @@ try {
   }
   if (opt.mode === 'link') await page.locator('.rail').getByRole('button', { name: 'Settings' }).click()
   if (opt.auto || opt.source)
-    await page.getByLabel('Source language').selectOption(opt.auto ? 'auto' : opt.source)
-  if (opt.target) await page.getByLabel('Target language').selectOption(opt.target)
+    await chooseLanguage(page, 'Source language', opt.auto ? 'auto' : opt.source)
+  if (opt.target) await chooseLanguage(page, 'Target language', opt.target)
   if (opt.mode === 'live') await page.getByLabel('Original', { exact: true }).check()
   const continuity = switchUI ? await watchTranslation(page, { live: true }) : null
   for (let i = 0; i < Number(opt.repeat); i++) {

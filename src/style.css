@@ -383,10 +383,108 @@ header {
   gap: clamp(12px, 1.35vw, 26px);
   min-width: 0;
 }
-.direction > svg {
-  color: var(--sub);
+.direction .swap {
+  padding: 0;
+  width: 40px;
   flex: none;
+  color: var(--accent);
+  background: var(--faint);
 }
+.direction .swap:disabled {
+  color: var(--sub);
+  background: transparent;
+}
+.direction .lang {
+  padding: 0;
+  text-align: left;
+  max-width: min(240px, 25vw);
+}
+.direction .lang:disabled {
+  opacity: 1;
+}
+.direction .lang span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.language-picker {
+  width: min(440px, calc(100vw - 32px));
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 12px 60px #16392b24;
+}
+.language-picker::backdrop {
+  background: #142d334d;
+}
+.language-sheet {
+  display: flex;
+  flex-direction: column;
+  height: min(640px, 86dvh);
+}
+.language-picker .panel-title {
+  padding: 12px 16px 8px 22px;
+  border: none;
+}
+.language-picker h2 {font-size: 1.25rem}
+.language-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 18px 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--faint);
+  border-radius: 10px;
+}
+.language-search input {
+  width: 100%;
+  min-width: 0;
+  cursor: text;
+  min-height: 44px;
+  background: transparent;
+  font-size: max(16px, 1rem);
+  outline: none;
+  border: none;
+}
+.language-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px max(14px, env(safe-area-inset-bottom));
+}
+.language-list h3, .language-list p {
+  color: var(--sub);
+  font-size: .8125rem;
+  padding: 12px 12px 5px;
+}
+.language-list button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding-inline: 12px;
+}
+.language-list small { margin-left: auto; white-space: nowrap; }
+.language-list button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--tint);
+}
+@media (max-width:719px), (max-height:520px) {
+  .language-picker {
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .language-sheet {height: 90dvh}
+  .direction .lang {max-width: none}
+  .direction .swap {width: 34px; min-height: 40px}
+  .direction .swap svg {display: block}
+}
+
 .lang,
 .size,
 .device {
@@ -1187,9 +1285,7 @@ aside button {
   .lang:first-child svg {
     display: none;
   }
-  .direction > svg {
-    width: 18px;
-  }
+
   .display {
     padding: 6px 4px 0;
     gap: 10px;
@@ -1539,14 +1635,12 @@ aside button {
   .lang {
     font-size: 0.75rem;
   }
-  .direction svg,
+  .direction .lang svg,
   .size:before,
   .wake {
     display: none;
   }
-  .direction > svg {
-    display: block;
-  }
+
   .mic {
     flex: 1;
     justify-content: center;

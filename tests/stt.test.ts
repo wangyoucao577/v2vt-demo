@@ -78,7 +78,10 @@ test('STT request is bilingual, subscribes to the only source and uses a nonzero
   assert.deepEqual(body.rtcConfig.subscribeAudioUids, ['11'])
   assert.equal(body.rtcConfig.pubBotUid, '22')
   assert.ok(body.rtcConfig.enableJsonProtocol && body.maxIdleTime > 0)
-  assert.throws(() => joinBody({ ...scope, source: 'auto' }))
+  const auto = joinBody({ ...scope, source: 'auto', target: 'ja-JP' })
+  assert.deepEqual(auto.languages, ['auto'])
+  assert.deepEqual(auto.translateConfig.languages, [{source:'auto',target:['ja-JP']}])
+  assert.throws(() => joinBody({ ...scope, target: 'auto' }))
   assert.throws(() => joinBody({ ...scope, bot: 11 }))
   assert.throws(() => joinBody({ ...scope, target: 'en-US' }))
 })
@@ -164,4 +167,14 @@ test('missing status, mismatched identity and ambiguous failure cannot confirm a
   }
   assert.equal(await task.stop(), false)
   assert.ok(!calls.includes('leave'))
+})
+
+test('Auto accepts a detected source language while keeping UID and target filters', async () => {
+  const stream = new SttStream({ ...scope, source: 'auto' })
+  const send = (body: unknown) => stream.receive('sample', 22, packet(body))
+  await send({ transcript: { ...original, language:'fr-FR' } })
+  await send({ transcript: { ...original, uid:99 } })
+  await send({ translation: { ...translation, results: [translation.results[1]] } })
+  assert.equal([...stream.rows.values()][0].original?.language, 'fr-FR')
+  assert.equal(stream.counts.filtered, 2)
 })
