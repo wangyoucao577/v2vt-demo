@@ -162,6 +162,11 @@ time {
   .rail .logo {
     font-size: min(1.5625rem, 16cqw);
   }
+  .sidebar-show {
+    width: auto;
+    gap: 16px;
+    margin-left: calc(16px - var(--edge));
+  }
   .sidebar-show + .direction {
     margin-right: auto;
   }
