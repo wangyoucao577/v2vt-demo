@@ -30,6 +30,8 @@ A normal stop immediately tears down capture, requests remote termination, drain
 
 An ambiguous start is reconciled using the stored identity. A missing response or one empty lookup cannot establish termination. Never create another run just to discover what happened to the first. A remote stop still pending is actionable from the associated history record.
 
+The Worker keeps the initial start HTTP status and a safe error code separate from later lookups and stop attempts. A rejected start releases local media and allows an explicit retry. An uncertain start shares a ten-second foreground budget across submission, status checks and cleanup. The Worker keeps checking the original task, with progressively longer intervals for repeated empty results. Starting a new translation from that unresolved state requires a duplicate-charge confirmation. Dismissing the notice leaves the record pending. A confirmed running task still uses the normal stop path.
+
 ## Scope
 
 Only microphone input, text captions and local history are supported. There is no system audio capture, meeting management, speech playback or remote transcript synchronization. A language accepted at startup does not guarantee language identification accuracy or correct handling of code switching.

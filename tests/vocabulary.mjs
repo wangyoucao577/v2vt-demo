@@ -105,7 +105,7 @@ export async function checkVocabulary(browser, origin, mockRoute) {
     await chooseLanguage(page, 'Source language', 'auto')
     await chooseLanguage(page, 'Target language', 'fr-FR')
     await button('Start Translation').click()
-    await page.getByRole('alert').filter({ hasText: 'HTTP_400' }).waitFor()
+    await page.getByRole('alert').filter({ hasText: 'STT · Start failed · HTTP 400 · Check language and vocabulary settings.' }).waitFor()
     await button('Start Translation').waitFor()
     assert.deepEqual(starts, [
       {

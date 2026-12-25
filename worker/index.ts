@@ -1,6 +1,7 @@
 import agora from 'agora-token'
 import { available, request, type Operation, type ProviderResult } from './provider.ts'
-import { canSubmit, confirm, nextDeadline, stopIntent, terminal, type Run } from './lifecycle.ts'
+import { canSubmit, confirm, nextDeadline, recoveryDelay, stopIntent, terminal, type Run } from './lifecycle.ts'
+import { startCode } from '../src/startup.ts'
 
 import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
@@ -226,7 +227,7 @@ export class Session {
       const now = Date.now()
       const when =
         r.requested || r.phase === 'uncertain' || r.phase === 'submitting'
-          ? now + (r.requested && now - r.requested > 30000 ? 15000 : 2500)
+          ? now + recoveryDelay(r, now)
           : r.phase === 'prepared'
             ? r.created + 600000
             : nextDeadline(r)
@@ -413,6 +414,11 @@ export class Session {
         await this.save(r)
         // Only this outbound call receives the text. Never attach it to the persisted Run.
         const result = await this.call('join', r, vocabulary)
+        // Reconciliation changes lastHttp and reason. Keep the original join outcome separate.
+        r.startHttp = result.http
+        if (!result.id) {
+          r.startError = startCode(result.reason) ?? (result.http ? 'IDENTITY_UNCONFIRMED' : 'NO_RESPONSE')
+        }
         r.lastHttp = result.http
         r.lastChecked = Date.now()
         r.lastState = result.state

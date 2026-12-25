@@ -1,6 +1,7 @@
 import type { Session } from './session.ts'
 import { isSource } from './languages.ts'
 import { isKnownMessage, locale, localText } from './i18n.ts'
+import { startCode } from './startup.ts'
 
 // Keep these outside the report groups, including for first-no-caption snapshots.
 export const identifiers = ['appId', 'agent', 'channel', 'uid'] as const
@@ -66,6 +67,10 @@ export const groups = [
     'remoteSubscription',
     'remoteAudio',
     'serverState',
+    'startHttp',
+    'startError',
+    'startReason',
+    'stopHttp',
     'response',
     'stopProof',
     'reason',
@@ -128,7 +133,11 @@ const labels: Record<string, [string, string]> = {
   remoteSubscription: ['Server subscription evidence', '远端订阅证据'],
   remoteAudio: ['Server audio evidence', '远端采音证据'],
   serverState: ['Last confirmed state', '最近确认状态'],
-  response: ['HTTP', 'HTTP'],
+  startHttp: ['Start HTTP', '启动 HTTP'],
+  startError: ['Start error', '启动错误码'],
+  startReason: ['Start reason', '启动异常原因'],
+  stopHttp: ['Stop HTTP', '停止 HTTP'],
+  response: ['Latest HTTP', '最近 HTTP'],
   stopProof: ['Stop evidence', '停止依据'],
   reason: ['Reason', '原因'],
   sdk: ['RTC SDK', 'RTC SDK'],
@@ -158,6 +167,7 @@ const stateFields = new Set([
   'remoteSubscription',
   'remoteAudio',
   'serverState',
+  'startReason',
   'stopProof',
 ])
 export function displayValue(key: string, value: string | number | undefined) {
@@ -166,6 +176,7 @@ export function displayValue(key: string, value: string | number | undefined) {
 }
 // Exports cannot use localText's fallback to the original string for unknown input.
 function exportableText(key: string, value: string) {
+  if (key === 'startError') return !!startCode(value)
   if (key === 'sdk') return /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value)
   if (key === 'rms' || key === 'peak') return /^[01]\.\d{4,5}$/.test(value)
   return stateFields.has(key) && isKnownMessage(value)

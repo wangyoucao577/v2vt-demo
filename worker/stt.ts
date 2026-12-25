@@ -2,6 +2,7 @@ import type { Vocabulary } from '../src/vocabulary.ts'
 import type { Run } from './lifecycle.ts'
 import type { Operation, ProviderResult } from './provider.ts'
 import { joinBody } from './stt-body.ts'
+import { explicitRejection, providerCode } from '../src/startup.ts'
 
 const states = ['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'RECOVERING', 'FAILED']
 const identifier = (id: unknown): id is string =>
@@ -26,8 +27,9 @@ export async function sttRequest(
       body: body ? JSON.stringify(body) : undefined,
     })
     const http = response.status
-    const data = response.ok ? ((await response.json().catch(() => null)) as Body | null) : null
-    return { http, data, reason: response.ok ? undefined : 'HTTP_' + http }
+    const payload = await response.json().catch(() => null)
+    const data = response.ok ? (payload as Body | null) : null
+    return { http, data, reason: response.ok ? undefined : providerCode(payload, http) }
   }
   // Each run owns a fresh random channel. An incomplete or ambiguous lookup
   // must never select an agent to stop.
@@ -101,11 +103,11 @@ export async function sttRequest(
     return {
       http,
       reason,
-      rejected: op === 'join' && [400, 401, 403, 404, 405, 413, 422].includes(http),
+      rejected: op === 'join' && explicitRejection(http),
     }
   const task = data?.data ?? data
   if (!identifier(task?.agent_id) || (op === 'query' && task.agent_id !== r.agentId))
-    return { http, reason: 'IDENTITY_UNCONFIRMED' }
+    return { http, reason: op === 'join' ? providerCode(data, http) : 'IDENTITY_UNCONFIRMED' }
   const created = Number(task.create_ts) * 1000
   return {
     http,

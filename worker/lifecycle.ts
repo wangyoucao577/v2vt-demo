@@ -20,6 +20,8 @@ export type Run = {
   created: number
   heartbeat: number
   submitted?: number
+  startHttp?: number
+  startError?: string
   started?: number
   requested?: number
   stopped?: number
@@ -33,6 +35,18 @@ export type Run = {
   leaveHttp?: number
 }
 export const terminal = (r: Run) => ['stopped', 'rejected', 'cancelled'].includes(r.phase)
+
+// Empty lists do not prove a stop. Keep looking for a late start without
+// polling every task state at high frequency forever.
+export function recoveryDelay(r: Run, now: number) {
+  const age = now - (r.requested ?? now)
+  if (!r.agentId && r.reason === 'NO_MATCH') {
+    if (age >= 3600000) return 3600000
+    if (age >= 900000) return 300000
+    if (age >= 60000) return 60000
+  }
+  return age > 30000 ? 15000 : 2500
+}
 export const MAX_RUN_MS = 600_000
 export function testCeiling(window?: string) {
   if (window === 'english-10') return 660_000

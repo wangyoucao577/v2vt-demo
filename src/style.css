@@ -57,9 +57,11 @@ button {
   border-radius: 10px;
 }
 button:disabled,
-select:disabled,
 .disabled {
   opacity: 0.55;
+  cursor: default;
+}
+select:disabled {
   cursor: default;
 }
 button:focus-visible,
@@ -874,6 +876,26 @@ aside button {
   margin-left: auto;
   flex: none;
   text-decoration: underline;
+}
+.start-alert > span {
+  overflow-wrap: anywhere;
+}
+.start-alert > div {
+  display: flex;
+  margin-left: auto;
+  flex: none;
+}
+.start-alert .icon {
+  padding: 0;
+}
+@media (max-width: 480px) {
+  .start-alert {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .start-alert > div {
+    grid-column: 1 / -1;
+  }
 }
 .gap {
   margin: 14px 0;

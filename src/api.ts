@@ -11,7 +11,13 @@ export type Ticket = {
   rtm?: string
   epoch: number
 }
-export class Problem extends Error {}
+export class Problem extends Error {
+  readonly http?: number
+  constructor(message: string, http?: number) {
+    super(message)
+    this.http = http
+  }
+}
 export async function control<T = Run>(
   op: string,
   id: string,
@@ -24,9 +30,10 @@ export async function control<T = Run>(
     epoch?: number
     claim?: string
   } = {},
+  timeout = 18000,
 ): Promise<T> {
   const cancel = new AbortController()
-  const deadline = setTimeout(() => cancel.abort(), 18000)
+  const deadline = setTimeout(() => cancel.abort(), timeout)
   try {
     const response = await fetch('/api/' + op, {
       method: 'POST',
@@ -37,14 +44,14 @@ export async function control<T = Run>(
       signal: cancel.signal,
     })
     if (response.status === 401 || response.type === 'opaqueredirect')
-      throw new Problem('Waiting for sign-in. Reload to continue.')
+      throw new Problem('Waiting for sign-in. Reload to continue.', 401)
     if (response.status === 413)
-      throw new Problem('The request is too large. Shorten the vocabulary and try again.')
+      throw new Problem('The request is too large. Shorten the vocabulary and try again.', 413)
     if (op === 'start' && response.status === 400)
-      throw new Problem('Check the vocabulary format and try again.')
-    if (response.status === 403) throw new Problem('Access denied')
+      throw new Problem('Check the vocabulary format and try again.', 400)
+    if (response.status === 403) throw new Problem('Access denied', 403)
     if (response.status === 409) throw new Problem('Another tab is using this record')
-    if (response.status === 422) throw new Problem('This language pair is unavailable.')
+    if (response.status === 422) throw new Problem('This language pair is unavailable.', 422)
     if (!response.ok) throw new Problem('Control ' + op + ' · HTTP ' + response.status)
     return (await response.json()) as T
   } finally {
