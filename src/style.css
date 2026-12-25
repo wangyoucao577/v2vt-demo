@@ -205,22 +205,21 @@ nav .selected {
   padding: 14px;
 }
 .record-row {
-  display: flex;
-  align-items: center;
+  position: relative;
   border-radius: 10px;
 }
 .record {
-  flex: 1;
-  min-width: 0;
   color: var(--ink);
-  padding: 12px 0 12px 13px;
+  padding: 12px 11px 12px 13px;
 }
 .record span {
+  width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .record strong {
   display: block;
+  margin: 0 37px 10px 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,10 +230,14 @@ nav .selected {
   font-size: 13px;
   margin-top: 2px;
   font-weight: 400;
+  text-wrap: balance;
+  word-break: keep-all;
 }
 .record-more {
+  position: absolute;
+  top: 0;
+  right: 0;
   width: 44px;
-  flex: none;
   justify-content: center;
   padding: 0;
 }

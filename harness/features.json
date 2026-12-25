@@ -493,6 +493,10 @@
       {
         "level": "L1",
         "ref": "f23-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f23-list-spacing-01"
       }
     ]
   },
