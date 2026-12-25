@@ -1,3 +1,4 @@
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -128,7 +129,7 @@ export async function checkGapRecovery(browser, url, mockRoute) {
     await page.locator('[data-side=translation]').filter({ hasText: 'back' }).waitFor()
     assert.equal(await gaps.count(), 4)
     assert.equal(await gaps.filter({ hasText: /Possible gap|…/ }).count(), 0)
-    await page.getByLabel('Interface language').first().selectOption('zh-CN')
+    await changeLanguage(page, 'zh-CN')
     await gaps.filter({ hasText: '网络已断开' }).waitFor()
     assert.deepEqual(
       (await gaps.allTextContents()).map((line) => line.split(' · ')[0]),

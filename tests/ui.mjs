@@ -1,3 +1,5 @@
+import { checkSidebar } from './sidebar.mjs'
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
@@ -310,7 +312,7 @@ try {
   await checkBasicInfo(true)
   await p.setViewportSize({ width: 1320, height: 834 })
   await button('Close').click()
-  await p.getByLabel('Interface language').first().selectOption('zh-CN')
+  await changeLanguage(p, 'zh-CN')
   await button('结束同传').waitFor()
   assert.equal(calls.filter((x) => x === 'start').length, 1)
   await button('诊断').click()
@@ -407,6 +409,7 @@ try {
   assert.match(await p.getByRole('alert').innerText(), /权限/)
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
+  await checkSidebar(browser, url, mockRoute)
   await checkSettings(browser, url, mockRoute, screenshots)
   await checkRecordActions(browser, url, mockRoute)
   await checkLocalInput(browser, url, screenshots)

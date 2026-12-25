@@ -97,8 +97,7 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
       await nav.waitFor()
       const menu = {
         labels: await visible('nav .current, nav .history-label b, nav .navbottom button'),
-        language: await nav.getByLabel('Interface language').inputValue(),
-        label: await visible('nav .locale span'),
+        languageShortcuts: await nav.locator('.locale').count(),
       }
       const first = await page.evaluate(() => window.firstVisit)
       if (screenshots) {
@@ -130,9 +129,13 @@ export async function checkDefaultLanguage(browser, url, screenshots) {
         labels: isMobile
           ? ['Live translation', 'History', 'Diagnostics', 'Settings']
           : ['Live translation', 'History', 'Settings'],
-        language: 'en-US',
-        label: ['English'],
+        languageShortcuts: 0,
       })
+      await nav.getByRole('button', { name: 'Settings', exact: true }).click()
+      const settings = page.getByRole('dialog')
+      assert.equal(await settings.getByLabel('Interface language').inputValue(), 'en-US')
+      assert.equal(await settings.locator('.locale span').innerText(), 'English')
+      await settings.getByRole('button', { name: 'Close', exact: true }).click()
       if (!isMobile) {
         const original = page.getByLabel('Original', { exact: true })
         const size = page.getByLabel('Text size')

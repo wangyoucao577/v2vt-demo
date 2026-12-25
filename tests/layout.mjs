@@ -1,3 +1,4 @@
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 import { observe } from './captions.mjs'
 
@@ -81,14 +82,7 @@ export async function checkMobileLayout(browser, url, mockRoute, dir) {
       }
       for (const zh of live ? [true, false] : [false, true]) {
         const lang = zh ? 'zh-CN' : 'en-US'
-        if ((await page.locator('html').getAttribute('lang')) !== lang) {
-          await button(zh ? 'Open menu' : '打开菜单').tap()
-          await page
-            .getByRole('dialog')
-            .getByLabel(zh ? 'Interface language' : '界面语言')
-            .selectOption(lang)
-          await button(zh ? '关闭' : 'Close').tap()
-        }
+        await changeLanguage(page, lang)
         for (const [width, height] of phones) {
           await page.setViewportSize({ width, height })
           const state = await measure(page, live)
@@ -128,7 +122,7 @@ export async function checkDesktopLayout(page, dir, live) {
   ]
   for (const lang of ['en-US', 'zh-CN']) {
     const zh = lang === 'zh-CN'
-    await nav.locator('select').selectOption(lang)
+    await changeLanguage(page, lang)
     for (const [width, height] of desktops) {
       await page.setViewportSize({ width, height })
       const state = await measure(page, live)
@@ -161,5 +155,5 @@ export async function checkDesktopLayout(page, dir, live) {
     }
   }
   await page.setViewportSize(original)
-  await nav.locator('select').selectOption('en-US')
+  await changeLanguage(page, 'en-US')
 }

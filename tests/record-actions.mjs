@@ -1,3 +1,4 @@
+import { changeLanguage } from './interface-language.mjs'
 import assert from 'node:assert/strict'
 
 // This fixture is only used in a fresh, isolated browser context.
@@ -164,8 +165,8 @@ export async function checkRecordActions(browser, origin, mockRoute) {
 
     // The history drawer must survive an edit, cancellation and deletion at the scroll boundary.
     await page.setViewportSize({ width: 320, height: 568 })
-    await page.getByRole('button', { name: 'Open menu' }).tap()
-    await list.getByLabel('Interface language').selectOption('zh-CN')
+    await changeLanguage(page, 'zh-CN')
+    await page.getByRole('button', { name: '打开菜单' }).tap()
     await more.last().tap()
     await item('重命名').tap()
     const longName = '历史记录'.repeat(30)
