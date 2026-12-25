@@ -24,13 +24,13 @@ Messages are filtered by channel, sender and input identity before parsing. A st
 
 The reader follows new content until a user moves back. Toggling a language affects presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
 
-Single and bulk deletion operate on the completed records selected when the confirmation opens. The browser acquires per-record locks where supported and rechecks each record in one IndexedDB transaction before removing summaries and their captions together. A concurrent rename or resumed task cancels the batch. New records are outside its scope.
+Single-record deletion requires a finished record. **Clear all** reads a fresh snapshot of both history stores, including interrupted sessions, pending stops and captions without summaries. The browser acquires per-record locks where supported and rechecks the snapshot in one IndexedDB transaction. Concurrent changes or a busy writer cancel the entire operation. On confirmation, both stores are cleared together. Only a new translation can insert a summary, so late updates cannot restore deleted records.
 
 ## Recovery decisions
 
 A normal stop immediately tears down capture, requests remote termination, drains available captions briefly and checks the remote state. A 30-second target applies to normal stop confirmation. The Worker monitors a separate 60-second lease refreshed approximately every 10 seconds. When the browser disappears, the alarm checks the persisted state before attempting cleanup. Platform outages can delay alarms. The external service must also enforce its configured idle protection.
 
-An ambiguous start is reconciled using the stored identity. A missing response or one empty lookup cannot establish termination. Never create another run just to discover what happened to the first. A remote stop still pending is actionable from the associated history record.
+An ambiguous start is reconciled using the stored identity. A missing response or one empty lookup cannot establish termination. Never create another run just to discover what happened to the first. A remote stop still pending is actionable from the associated history record until the user clears local history. Server-side supervision continues independently.
 
 The Worker keeps the initial start HTTP status and a safe error code separate from later lookups and stop attempts. A rejected start releases local media and allows an explicit retry. An uncertain start shares a ten-second foreground budget across submission, status checks and cleanup. The Worker keeps checking the original task, with progressively longer intervals for repeated empty results. Starting a new translation from that unresolved state requires a duplicate-charge confirmation. Dismissing the notice leaves the record pending. A confirmed running task still uses the normal stop path.
 

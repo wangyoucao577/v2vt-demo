@@ -105,11 +105,12 @@ async function checkClearDuringTranslation(page, url) {
   await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
   await page.evaluate(() => window.deliver(2))
   await page.locator('.reader article').nth(1).waitFor()
-  await clear(page)
-  await page.locator('.record-dialog').waitFor({ state: 'hidden' })
+  // Clear all must never report success with just the old records deleted.
+  assert.ok(await button('Clear all').isDisabled())
+  assert.match(await button('Clear all').getAttribute('title'), /Finish the current translation/)
   await page.evaluate(() => window.deliver(4))
   await page.locator('.reader article').nth(3).waitFor()
-  assert.equal((await records(page)).items.length, 1)
+  assert.equal((await records(page)).items.length, 2)
   assert.ok(await button('Clear all').isDisabled())
 
   // A failed final caption write keeps the record protected across tabs.
@@ -136,7 +137,7 @@ async function checkClearDuringTranslation(page, url) {
     el.click()
   })
   await page.getByRole('alert').waitFor({ state: 'hidden' })
-  assert.equal((await records(page)).total, 5)
+  assert.equal((await records(page)).total, 8)
   await clear(page)
   await page.getByText('No history on this device').waitFor()
   assert.equal(await page.locator('.reader article').count(), 0)

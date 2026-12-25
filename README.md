@@ -32,7 +32,7 @@ On desktop, drag the sidebar divider to resize it or double-click to restore its
 
 On desktop, open **Diagnostics** at the top right. On a phone, open the menu first. In **History**, select **⋯** beside a record to rename it or delete it without opening it. Deleting a finished record requires confirmation and removes its captions from this browser.
 
-Use **History → Clear all** to remove completed records and their captions from this browser profile. Review the counts before confirming. Active, unsaved and unconfirmed records stay in History. This leaves settings and vocabulary intact.
+**History → Clear all** permanently removes all local translation records and captions in this browser profile, including interrupted sessions and entries marked **Check stop**. Finish live sessions and save pending changes first. Review the count before confirming. Clearing history leaves your preferences and vocabulary intact. It cannot stop a remote task or confirm the end of billing.
 
 ## Data and limitations
 

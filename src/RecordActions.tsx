@@ -1,10 +1,9 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Ellipsis, Pencil, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { titleLimit, type Summary } from './storage.ts'
+import { finished, titleLimit, type Removal, type Summary } from './storage.ts'
 
-type SingleAction = { kind: 'rename' | 'delete'; record: Summary }
-export type RecordAction = SingleAction | { kind: 'clear'; records: readonly Summary[]; kept: number }
+export type RecordAction = { kind: 'rename'; record: Summary } | Removal
 
 type ActionsProps = {
   record: Summary
@@ -61,7 +60,7 @@ export function RecordActions({ record, name, removable, onChoose }: ActionsProp
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
   }
-  const choose = (kind: SingleAction['kind']) => {
+  const choose = (kind: 'rename' | 'delete') => {
     dismiss()
     onChoose({ kind, record })
   }
@@ -93,9 +92,7 @@ export function RecordActions({ record, name, removable, onChoose }: ActionsProp
               dismiss()
             } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
               e.preventDefault()
-              const items = Array.from(
-                e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'),
-              )
+              const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
               const pos = items.indexOf(document.activeElement as HTMLButtonElement)
               const next =
                 e.key === 'Home'
@@ -142,7 +139,7 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
   const input = useRef<HTMLInputElement>(null)
   const fieldId = useId()
   const clear = action.kind === 'clear'
-  const [name, setName] = useState(clear ? '' : action.record.title ?? '')
+  const [name, setName] = useState(clear ? '' : (action.record.title ?? ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const rename = action.kind === 'rename'
@@ -198,13 +195,7 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
       >
         <div className="panel-title">
           <h2>{t(clear ? 'Clear all history?' : rename ? 'Rename record' : 'Delete this local record?')}</h2>
-          <button
-            type="button"
-            className="icon"
-            aria-label={t('Close')}
-            disabled={busy}
-            onClick={onClose}
-          >
+          <button type="button" className="icon" aria-label={t('Close')} disabled={busy} onClick={onClose}>
             <X />
           </button>
         </div>
@@ -212,17 +203,22 @@ export function RecordDialog({ action, date, onSave, onClose }: DialogProps) {
           {clear ? (
             <>
               <strong>
-                {action.records.length === 1
-                  ? t('This permanently deletes 1 record and its captions from this browser.')
-                  : t('This permanently deletes {{total}} records and their captions from this browser.', {
-                      total: action.records.length,
-                    })}
+                {action.history.records.length === 0
+                  ? t('This permanently deletes all saved captions from this browser.')
+                  : action.history.records.length === 1
+                    ? t('This permanently deletes 1 record and all saved captions from this browser.')
+                    : t(
+                        'This permanently deletes all {{total}} records and all saved captions from this browser.',
+                        {
+                          total: action.history.records.length,
+                        },
+                      )}
               </strong>
-              {action.kept > 0 && (
-                <p>
-                  {t('Active, unsaved or unconfirmed records will be kept ({{total}}).', {
-                    total: action.kept,
-                  })}
+              {action.history.records.some((r) => !finished(r)) && (
+                <p className="warning">
+                  {t(
+                    'This includes records with unconfirmed stops. Clearing history does not stop remote tasks. Charges may continue.',
+                  )}
                 </p>
               )}
             </>

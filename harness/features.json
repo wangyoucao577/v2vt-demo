@@ -539,6 +539,10 @@
       {
         "level": "L1",
         "ref": "f24-clear-history-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f24-complete-local-clear-01"
       }
     ]
   },

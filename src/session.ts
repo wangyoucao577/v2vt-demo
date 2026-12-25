@@ -24,6 +24,7 @@ import {
   renameRecord,
   finished,
   removeRecords,
+  type Removal,
   type Summary,
 } from './storage.ts'
 import { sdkModules, webRtcProblem } from './sdk.ts'
@@ -61,6 +62,7 @@ export class Session {
   transport?: Transport
   summary?: Summary
   history: Summary[] = []
+  hasHistory = false
   store = new Queue()
   rows = new Map<string, Row>()
   changes = 0
@@ -243,19 +245,25 @@ export class Session {
   }
   async refresh() {
     try {
-      this.history = await historyList()
+      const snapshot = await historyList()
+      this.history = snapshot.records
+      this.hasHistory = this.history.length > 0 || snapshot.captionCount > 0
       if (
         !this.active &&
         !this.stopping &&
-        this.summary &&
-        !this.history.some((x) => x.id === this.summary?.id) &&
-        !this.store.unsaved
-      )
-        this.clear()
+        !this.store.unsaved &&
+        !this.failed
+      ) {
+        if (this.summary && !this.history.some((x) => x.id === this.summary?.id)) this.clear()
+        const last = sessionStorage.getItem('tyLast')
+        if (last && !this.history.some((x) => x.id === last)) sessionStorage.removeItem('tyLast')
+      }
+      return snapshot
     } catch {
       this.error = 'Storage unavailable'
+    } finally {
+      this.notify()
     }
-    this.notify()
   }
   async rename(record: Summary, name: string) {
     if (!(await renameRecord(record, name))) return false
@@ -264,15 +272,19 @@ export class Session {
     return true
   }
   canRemove(record: Summary) {
-    const busy = this.active || this.stopping || this.store.unsaved || this.failed
-    return finished(record) && !(this.summary?.id === record.id && busy)
+    return finished(record) && !(this.summary?.id === record.id && this.historyBusy)
   }
-  async remove(records: readonly Summary[]) {
-    if (!records.length || !records.every((r) => this.canRemove(r))) return false
+  get historyBusy() {
+    return this.active || this.stopping || this.busy || !!this.store.unsaved || this.failed
+  }
+  async remove(selection: Removal) {
+    const allowed = () => selection.kind === 'clear' ? !this.historyBusy : this.canRemove(selection.record)
+    if (!allowed()) return false
+    const records = selection.kind === 'clear' ? selection.history.records : [selection.record]
     const locks = await Promise.all(records.map(({ id }) => ownRecord(id).catch(() => null)))
     try {
-      if (locks.some((release) => !release) || !records.every((r) => this.canRemove(r))) return false
-      const deleted = await removeRecords(records)
+      if (locks.some((release) => !release) || !allowed()) return false
+      const deleted = await removeRecords(selection)
       if (deleted) this.tab.postMessage('changed')
       await this.refresh()
       return deleted
@@ -360,11 +372,13 @@ export class Session {
     const inFlight = !this.pendingStop && record.startUnconfirmed
     try {
       const r = await control('status', this.currentId, {}, startupBudget)
+      if (this.summary !== record) return true
       this.updateRemote(r)
       if (inFlight && r.phase === 'running' && !r.requested) return false
       record.stop = terminal(r) ? r.phase : 'pending'
       this.stopFeedback(r)
     } catch {
+      if (this.summary !== record) return true
       record.stop = 'pending'
       if (record.startUnconfirmed) this.startIssue = unknownStart
       else this.note = 'Previous status unavailable'
@@ -796,9 +810,10 @@ export class Session {
         this.summary = record
         acquired = true
         sessionStorage.setItem('tyLast', id)
-        await saveSummary(record).catch(() => {
+        const saved = await saveSummary(record, !resume).catch(() => {
           throw new Problem('Storage is full or unavailable. Free space before starting.')
         })
+        if (!saved) throw new Problem('Unable to load this record')
         if (!current()) return
         this.tab.postMessage('changed')
       }
