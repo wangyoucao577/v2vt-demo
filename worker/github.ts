@@ -54,11 +54,11 @@ function response(status: number, location?: string, cookies: string[] = [], mes
   return new Response(
     `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Sign in · TingYi</title><style>
-    body{margin:0;display:grid;place-items:center;min-height:100dvh;font:16px system-ui;color:#152a30;background:#f4f8f7}
+    body{margin:0;display:grid;place-items:center;min-height:100dvh;font:16px system-ui;color:#1c2630;background:#f3f6f8}
     main{padding:28px;text-align:center;max-width:24rem}h1{letter-spacing:-1px;margin:0}
-    p{line-height:1.5;color:#54696d;margin:12px 0 24px}
-    a{display:inline-block;padding:14px 24px;border-radius:12px;color:white;background:#006e60;text-decoration:none;font-weight:600}
-    a:hover{background:#005347}</style><main><h1>TingYi</h1><p>${message}</p>
+    p{line-height:1.5;color:#5a6572;margin:12px 0 24px}
+    a{display:inline-block;padding:14px 24px;border-radius:12px;color:white;background:#354b62;text-decoration:none;font-weight:600}
+    a:hover{background:#263b51}</style><main><h1>TingYi</h1><p>${message}</p>
     <a href="/auth/login">Sign in with GitHub</a></main></html>`,
     { status, headers },
   )
