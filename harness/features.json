@@ -569,6 +569,10 @@
       {
         "level": "L2",
         "ref": "f29-local-panel-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f29-basic-info-01"
       }
     ]
   },

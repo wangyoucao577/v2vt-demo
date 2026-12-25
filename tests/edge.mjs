@@ -106,6 +106,9 @@ test('packaged Worker isolates static access, health checks, and per-identity AP
     assert.equal((await call('/api/config', health, {})).status, 403)
     assert.equal((await call('/api/config', owner, {}, 'https://other.example')).status, 403)
     const config = await (await call('/api/config', owner, {})).json()
+    assert.ok(!Object.hasOwn(config, 'appId'))
+    const detail = await (await call('/api/config?diagnostics=1', owner, {})).json()
+    assert.ok(detail.appId === options.bindings.AGORA_APP_ID)
     assert.deepEqual(config.pairs, [
       ['en-US', 'zh-CN'],
       ['auto', 'zh-CN'],
@@ -214,6 +217,20 @@ async function githubChecks(mf, options, base, build, accessJwt) {
       .setProtectedHeader({ alg: 'RS256', kid: 'ci' })
       .sign(keys.privateKey))
   const probe = { Authorization: await health() }
+  const diagnosticConfig = '/api/config?diagnostics=1'
+  assert.equal((await request(diagnosticConfig, {}, {})).status, 401)
+  assert.equal((await request(diagnosticConfig, probe, {})).status, 403)
+  for (const headers of [session, member]) {
+    const ordinary = await (await request('/api/config', headers, {})).json()
+    assert.ok(!Object.hasOwn(ordinary, 'appId'))
+    const detail = await request(diagnosticConfig, headers, {})
+    assert.equal(detail.status, 200)
+    assert.match(detail.headers.get('cache-control'), /no-store/)
+    const { appId, ...rest } = await detail.json()
+    assert.ok(appId === options.bindings.AGORA_APP_ID)
+    assert.ok(JSON.stringify(rest) === JSON.stringify(ordinary))
+    assert.ok(!JSON.stringify(rest).includes(options.bindings.AGORA_APP_CERTIFICATE))
+  }
   await verifyRelease(
     (path, authenticated, method) =>
       request(path, authenticated ? probe : {}, method === 'POST' ? {} : undefined),
@@ -258,10 +275,10 @@ async function githubChecks(mf, options, base, build, accessJwt) {
     .setAudience(base)
     .setProtectedHeader({ alg: 'HS256' })
     .sign(new TextEncoder().encode(signing))
-  assert.equal(
-    (await request('/api/status', { Authorization: 'TingYi-Test ' + testJwt }, { id })).status,
-    404,
-  )
+  const testHeaders = { Authorization: 'TingYi-Test ' + testJwt }
+  assert.equal((await request('/api/status', testHeaders, { id })).status, 404)
+  const machineConfig = await (await request(diagnosticConfig, testHeaders, {})).json()
+  assert.ok(!Object.hasOwn(machineConfig, 'appId'))
   assert.equal((await request('/api/status', session, { id })).status, 200)
   assert.equal((await request('/api/stop', session, { id, epoch: 1 })).status, 200)
   await checkSdkStartup(base, build.assets, (path) => request(path, session))

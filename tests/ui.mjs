@@ -31,6 +31,9 @@ const errors = []
 const runs = new Map()
 const calls = []
 const events = []
+const mockApp = 'ab'.repeat(16)
+const mockChannel = 'local-test-' + 'x'.repeat(25)
+const mockAgent = 'test-id-' + 'y'.repeat(50)
 const rtc = `
 const api={
   VERSION:'test',setLogLevel(){},disableLogUpload(){},checkSystemRequirements:()=>true,
@@ -94,9 +97,12 @@ const mockRoute = async (route) => {
     calls.push(op)
     const run = runs.get(id)
     const ok = (data) => route.fulfill({ json: data })
-    if (op === 'config')
+    if (op === 'config') {
+      const signedIn = r.frame().page() === p
       return ok({
-        local: true,
+        local: !signedIn,
+        github: signedIn,
+        appId: signedIn && new URL(r.url()).searchParams.has('diagnostics') ? mockApp : undefined,
         configured: true,
         provider: true,
         enabled: true,
@@ -108,6 +114,7 @@ const mockRoute = async (route) => {
           ['zh-CN', 'en-US'],
         ],
       })
+    }
     if (op === 'probe') return ok({ http: 200, reason: 'LIST_AVAILABLE' })
     if (op === 'prepare' || op === 'resume' || op === 'renew') {
       if (op === 'prepare') runs.set(id, { id, source, target, phase: 'prepared', epoch: 1 })
@@ -118,16 +125,16 @@ const mockRoute = async (route) => {
       return ok({
         epoch: runs.get(id).epoch,
         uid: 12,
-        channel: 'local-test',
+        channel: mockChannel,
         agent: 1234,
         rtc: 'unit',
         rtm: 'unit',
-        appId: 'unit',
+        appId: mockApp,
       })
     }
     if (op === 'start') {
       run.phase = 'running'
-      run.agentId = 'test-id'
+      run.agentId = mockAgent
     }
     if (op === 'stop') {
       run.phase = 'stopped'
@@ -163,6 +170,54 @@ const p = await ctx.newPage()
 p.setDefaultTimeout(7500)
 p.on('pageerror', (e) => errors.push(e.message))
 const button = (name) => p.getByRole('button', { name, exact: true }).first()
+// Only exercise the isolated page's clipboard.
+await p.addInitScript(() => {
+  Object.defineProperty(navigator, 'clipboard', {
+    value: {
+      writeText: async (value) => {
+        if (window.rejectCopy) throw new DOMException('', 'NotAllowedError')
+        window.copiedReport = value
+      },
+    },
+  })
+})
+async function checkBasicInfo(live, zh = false) {
+  const panel = p.getByRole('dialog')
+  const basic = panel.locator('section').first()
+  await basic.getByRole('heading', { name: zh ? '基本信息' : 'Basic Info' }).waitFor()
+  await basic.getByText(mockApp, { exact: true }).waitFor()
+  const names = ['App ID', 'Agent ID', 'Channel', 'RTC / RTM UID']
+  const values = live ? [mockApp, mockAgent, mockChannel, '12'] : [mockApp, '—', '—', '—']
+  const copied = zh ? '已复制' : 'Copied'
+  for (const [i, name] of names.entries()) {
+    const field = zh && i === 2 ? '频道' : name
+    const row = panel.getByText(field, { exact: true })
+    assert.equal(await row.count(), 1)
+    assert.equal(await row.locator('+ dd > span').textContent(), values[i])
+    const key = basic.getByRole('button', { name: (zh ? '复制' : 'Copy ') + field, exact: true })
+    assert.equal(await key.isDisabled(), values[i] === '—')
+    if (values[i] === '—') continue
+    await key.click()
+    assert.equal(await p.evaluate(() => window.copiedReport), values[i])
+    assert.equal(await key.getAttribute('title'), copied)
+    assert.ok(await key.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth
+    }))
+  }
+  const all = basic.getByRole('button', { name: zh ? '全部复制' : 'Copy All', exact: true })
+  await all.click()
+  assert.equal(await p.evaluate(() => window.copiedReport), names.map((k, i) => k + ': ' + values[i]).join('\n'))
+  assert.equal(await all.getAttribute('title'), copied)
+  assert.ok(await basic.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  if (!live) {
+    await basic.locator('button[title="Copy All"]').waitFor({ timeout: 4000 })
+    await p.evaluate(() => (window.rejectCopy = true))
+    await all.click()
+    await basic.locator('button.copy-error').waitFor()
+    await p.evaluate(() => (window.rejectCopy = false))
+  }
+}
 const capture = async (name) => {
   if (screenshots) await p.screenshot({ path: resolve(screenshots, name + '.png') })
 }
@@ -199,6 +254,11 @@ try {
   await checkDirectionPreference(url, mockRoute, screenshots)
   await p.goto(url, { waitUntil: 'networkidle' })
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
+  assert.equal(await p.evaluate(() => window.mics.length), 0)
+  await button('Diagnostics').click()
+  await checkBasicInfo(false)
+  await button('Close').click()
+  assert.equal(await p.getByText(mockApp, { exact: true }).count(), 0)
   assert.equal(await p.evaluate(() => window.mics.length), 0)
   await capture('desktop')
   assert.equal(await p.getByLabel('Target language').inputValue(), 'zh-CN')
@@ -239,12 +299,16 @@ try {
   assert.equal(await p.locator('[data-side=original]').count(), 9)
   await button('Diagnostics').click()
   await checkDiagnosticLanguage(p, screenshots, 'en-US')
+  await p.setViewportSize({ width: 320, height: 568 })
+  await checkBasicInfo(true)
+  await p.setViewportSize({ width: 1320, height: 834 })
   await button('Close').click()
   await p.getByLabel('Interface language').first().selectOption('zh-CN')
   await button('结束同传').waitFor()
   assert.equal(calls.filter((x) => x === 'start').length, 1)
   await button('诊断').click()
   await checkDiagnosticLanguage(p, screenshots, 'zh-CN')
+  await checkBasicInfo(true, true)
   const metric = (label) => p.getByRole('dialog').getByText(label, { exact: true }).locator('+ dd')
   const timing = {}
   for (const label of ['消息数', '原文定稿', '译文定稿', '入会 · ms', '订阅 · ms', '最近有效字幕时间']) {
@@ -253,18 +317,8 @@ try {
   }
   assert.match(timing['最近有效字幕时间'], /\d+:\d+:\d+/)
   await observe(p, screenshots, 'F29-transport', timing)
-  // Intercept the write in this isolated page. Do not touch the system clipboard.
-  await p.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: {
-        writeText: async (value) => {
-          window.copiedReport = value
-        },
-      },
-    })
-  })
   await button('复制诊断报告').click()
-  await p.getByText('已复制', { exact: true }).waitFor()
+  await p.locator('p[role=status]').filter({ hasText: /^已复制$/ }).waitFor()
   const copied = await p.evaluate(() => window.copiedReport)
   const reportDownload = p.waitForEvent('download')
   await button('下载诊断报告').click()
@@ -280,9 +334,9 @@ try {
   assert.equal(stats.stopProof, 'Unconfirmed')
   const fields = []
   for (const raw of [copied, exported]) {
-    assert.ok(!/蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i.test(raw))
+    assert.ok(!raw.includes(mockApp) && !/蜜蜂|orchard|local-test|test-id|Fake Default|Bearer|Certificate/i.test(raw))
     const data = JSON.parse(raw)
-    for (const key of ['uid', 'agent', 'channel', 'reason']) assert.ok(!Object.hasOwn(data.stats, key))
+    for (const key of ['appId', 'uid', 'agent', 'channel', 'reason']) assert.ok(!Object.hasOwn(data.stats, key))
     assert.ok(data.stats.messages > 0 && data.events.length > 0)
     fields.push({
       keys: Object.keys(data).sort(),

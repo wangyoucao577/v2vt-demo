@@ -1,6 +1,8 @@
 import type { Session } from './session.ts'
 import { isKnownMessage, languages, locale, localText } from './i18n.ts'
 
+// Keep these outside the report groups, including for first-no-caption snapshots.
+export const identifiers = ['appId', 'agent', 'channel', 'uid'] as const
 export const groups = [
   [
     'Input and capture',
@@ -17,8 +19,6 @@ export const groups = [
   ],
   [
     'RTC',
-    'uid',
-    'channel',
     'RTC',
     'publication',
     'bps',
@@ -61,7 +61,6 @@ export const groups = [
   ],
   [
     'Service and timing',
-    'agent',
     'remote',
     'remoteSubscription',
     'remoteAudio',
@@ -79,6 +78,7 @@ export const groups = [
   ],
 ]
 const labels: Record<string, [string, string]> = {
+  appId: ['App ID', 'App ID'],
   access: ['Last microphone request', '最近一次麦克风授权请求'],
   track: ['Audio track', '音轨状态'],
   sampleRate: ['Sample rate · Hz', '采样率 · Hz'],
@@ -172,7 +172,7 @@ function exportableText(key: string, value: string) {
 function safeStats(stats: Record<string, string | number>) {
   const safe: Record<string, string | number> = {}
   for (const k of groups.flatMap((g) => g.slice(1))) {
-    if (['uid', 'channel', 'agent', 'reason'].includes(k)) continue
+    if (k === 'reason' || identifiers.some((id) => id === k)) continue
     const value = stats[k]
     if (typeof value === 'number' && Number.isFinite(value)) safe[k] = value
     else if (typeof value === 'string' && exportableText(k, value)) safe[k] = value

@@ -172,6 +172,9 @@ export async function checkLocalInput(browser, url, dir) {
     assert.ok(local && configured === false && enabled === false)
     await button('Diagnostics').click()
     const panel = page.getByRole('dialog', { name: 'Diagnostics' })
+    await panel.getByRole('heading', { name: 'Basic Info' }).waitFor()
+    assert.equal(await panel.locator('.basic-info button:disabled').count(), 5)
+    assert.deepEqual(await panel.locator('.basic-info dd > span').allTextContents(), Array(4).fill('—'))
     const value = (name) => panel.getByText(name, { exact: true }).locator('+ dd')
     await value('Nonzero samples')
       .filter({ hasText: /^[1-9]/ })
@@ -180,7 +183,7 @@ export async function checkLocalInput(browser, url, dir) {
     await value('Input · ms').filter({ hasText: /^\d+$/ }).waitFor()
     await value('Peak').filter({ hasText: /[1-9]/ }).waitFor()
     const sample = await panel
-      .locator('dl div')
+      .locator('.diag dl div')
       .evaluateAll((rows) =>
         Object.fromEntries(
           rows.map((row) => [row.querySelector('dt').innerText, row.querySelector('dd').innerText]),

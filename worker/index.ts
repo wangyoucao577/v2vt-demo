@@ -91,15 +91,19 @@ export default {
           !req.headers.get('Content-Type')?.startsWith('application/json')))
     )
       return reply({}, 403)
-    if (op === 'config')
+    if (op === 'config') {
+      const user = actor.role === 'owner' || actor.role === 'member'
+      const diagnostics = user && url.searchParams.get('diagnostics') === '1'
       return reply({
+        appId: diagnostics && valid(env) ? env.AGORA_APP_ID : undefined,
         configured: valid(env),
         enabled: isLive(env),
         provider: hasService(env),
         pairs: pairs(env),
         local,
-        github: github && (actor.role === 'owner' || actor.role === 'member'),
+        github: github && user,
       })
+    }
     if (!commands.includes(op) || (!local && ['audit', 'reconcile'].includes(op))) return reply({}, 404)
     if (Number(req.headers.get('Content-Length')) > 2048) return reply({}, 413)
     const body = await req.text()
