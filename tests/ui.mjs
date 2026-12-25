@@ -10,6 +10,7 @@ import { checkScrolling } from './scrolling.mjs'
 import { checkSettings } from './settings.mjs'
 import { checkGapRecovery } from './gap-recovery.mjs'
 import { checkStartupFailures } from './sdk-startup.mjs'
+import { checkSttDemo } from './stt-browser.mjs'
 import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
 import { checkLanguageSwitch, checkHistoryLanguage, checkDiagnosticLanguage } from './language-switch.mjs'
@@ -248,6 +249,7 @@ const size = async (width, height) => {
   assert.deepEqual(shapes, [], String(width) + 'x' + height + ' overflow ' + shapes)
 }
 try {
+  await checkSttDemo(browser)
   await checkDefaultLanguage(browser, url, screenshots)
   await checkLanguageSwitch(browser, url, mockRoute, screenshots)
   await checkLanguagePreference(url, mockRoute, screenshots)

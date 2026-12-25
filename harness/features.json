@@ -10,6 +10,10 @@
       {
         "level": "L3",
         "ref": "e1-ten-01"
+      },
+      {
+        "level": "L0",
+        "ref": "stt-offline-01"
       }
     ]
   },

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <link rel="icon" href="data:," />
+  <title>TingYi · 离线同传演示</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #152a30;
+      background: #f5f8f7;
+      font:
+        15px/1.6 -apple-system,
+        BlinkMacSystemFont,
+        'Segoe UI',
+        sans-serif;
+    }
+    main {
+      width: min(790px, 92%);
+      margin: 4vh auto;
+    }
+    header,
+    section,
+    footer,
+    .actions,
+    .meta,
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer,
+    section,
+    .meta {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 24px;
+    }
+    .brand {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -1px;
+    }
+    i {
+      height: 24px;
+      width: 4px;
+      background: #006e60;
+      border-radius: 4px;
+      box-shadow:
+        -7px 5px #5caa99,
+        7px -4px #5caa99;
+      margin: 0 8px;
+    }
+    small,
+    .meta,
+    p {
+      color: #53686a;
+      font-size: 14px;
+    }
+    small {
+      background: #dff4ed;
+      padding: 4px 12px;
+      border-radius: 16px;
+      color: #006254;
+    }
+    article {
+      background: white;
+      border: 1px solid #dce6e4;
+      border-radius: 20px;
+      padding: clamp(15px, 4vw, 32px);
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #cddbd8;
+      border-radius: 10px;
+      min-height: 44px;
+      padding: 8px 14px;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    button:disabled,
+    select:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+    button:enabled:hover {
+      border-color: #006e60;
+    }
+    #start {
+      background: #006e60;
+      color: white;
+      border-color: #006e60;
+    }
+    #stop:enabled {
+      color: #ab3636;
+    }
+    .meta {
+      border-block: 1px solid #e3ebe9;
+      margin-top: 18px;
+      padding: 12px 0;
+    }
+    #rows {
+      min-height: 215px;
+      padding: 20px 0;
+    }
+    .row {
+      margin-bottom: 16px;
+    }
+    .row span,
+    .row strong {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .row span {
+      font-size: 18px;
+      color: #53686a;
+    }
+    .row strong {
+      font-size: 22px;
+      font-weight: 550;
+    }
+    .row [data-final='false'] {
+      color: #738381;
+    }
+    footer {
+      padding-top: 18px;
+      border-top: 1px solid #e3ebe9;
+    }
+    #state {
+      color: #006e60;
+    }
+    p {
+      margin: 15px 2px;
+    }
+    @media (max-width: 520px) {
+      main {
+        margin: 20px auto;
+      }
+      select,
+      .actions {
+        width: 100%;
+      }
+      .actions button {
+        flex: 1;
+        padding-inline: 6px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="brand"><i></i>TingYi</div>
+      <small>离线演示 · 模拟数据</small>
+    </header>
+    <article>
+      <section>
+        <label for="engine"><b>设置 / 同传引擎</b></label>
+        <select id="engine">
+          <option value="v2vt">Agora V2VT</option>
+          <option value="stt">Agora STT 7.x</option>
+        </select>
+      </section>
+      <div class="meta"><span>英语（美国） → 简体中文</span><span id="route"></span></div>
+      <div id="rows" aria-live="polite"></div>
+      <footer>
+        <span id="state" role="status">就绪</span>
+        <div class="actions">
+          <button id="start">开始演示</button>
+          <button id="step" disabled>下一条</button>
+          <button id="stop" disabled>结束</button>
+        </div>
+      </footer>
+    </article>
+    <p>
+      每次点击“下一条”投递一条预设消息，观察译文先到、原文修订和重复定稿。结束后可切换引擎。演示不采集声音、不访问网络，也不测量真实延迟。
+    </p>
+  </main>
+  <script>
+    /* demo */
+  </script>
+</html>
