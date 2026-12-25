@@ -86,7 +86,7 @@ function LanguagePicker({
         }
         const index = items.indexOf(document.activeElement as HTMLButtonElement)
         if (e.key === 'Enter') {
-          if (index < 0) {
+          if (document.activeElement === search.current) {
             e.preventDefault()
             items[0].click()
           }

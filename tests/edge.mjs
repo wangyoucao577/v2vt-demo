@@ -307,22 +307,59 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   const control = (op, body) => request('/api/' + op, member, body)
   assert.equal((await control('prepare', { ...stt, engine: 'unknown' })).status, 400)
   for (const engine of ['v2vt', 'stt']) {
-    for (const [source,target] of [['auto','de-DE'], ['zh-CN-sichuan','ja-JP'], ['fr-FR','wuu-CN']]) {
-      const trial = {engine, source, target, id: randomBytes(16).toString('hex')}
-      assert.equal((await control('prepare',trial)).status,200)
-      await control('stop',{id:trial.id,epoch:1})
+    for (const [source, target] of [
+      ['auto', 'de-DE'],
+      ['zh-CN-sichuan', 'ja-JP'],
+      ['fr-FR', 'wuu-CN'],
+    ]) {
+      const trial = { engine, source, target, id: randomBytes(16).toString('hex') }
+      assert.equal((await control('prepare', trial)).status, 200)
+      await control('stop', { id: trial.id, epoch: 1 })
     }
-    for (const [source,target] of [['unknown','en-US'], ['en-US','auto'], ['zh-CN','zh-CN']])
-      assert.equal((await control('prepare',{...stt,engine,source,target})).status,422)
+    for (const [source, target] of [
+      ['unknown', 'en-US'],
+      ['en-US', 'auto'],
+      ['zh-CN', 'zh-CN'],
+    ])
+      assert.equal((await control('prepare', { ...stt, engine, source, target })).status, 422)
   }
   const ticket = await (await control('prepare', stt)).json()
   assert.ok(ticket.engine === 'stt' && ticket.rtc && !Object.hasOwn(ticket, 'rtm'))
   assert.equal((await control('prepare', { ...stt, engine: 'v2vt' })).status, 409)
   const command = { id: stt.id, epoch: 1 }
+  const scope = async (headers) =>
+    (await (await request('/api/config', headers, {})).json()).vocabularyScope
+  const memberScope = await scope(member)
+  assert.ok(memberScope && memberScope !== (await scope(session)))
+  const keywords = Array.from({ length: 550 }, (_, i) => '测试词组 ' + i)
+  const startWithWords = {
+    ...command,
+    engine: 'stt',
+    vocabularyScope: memberScope,
+    vocabulary: { keywords },
+  }
+  assert.equal(
+    (await control('start', { ...startWithWords, vocabularyScope: await scope(other) })).status,
+    403,
+  )
+  assert.equal(
+    (await control('start', { ...startWithWords, vocabulary: { context: 'private' } })).status,
+    400,
+  )
+  assert.equal((await control('heartbeat', startWithWords)).status, 413)
+  assert.equal(
+    (await control('start', { ...startWithWords, vocabulary: { keywords: ['词'.repeat(360000)] } }))
+      .status,
+    413,
+  )
+  assert.equal(joins, 0)
   assert.equal((await control('start', { ...command, engine: 'v2vt' })).status, 409)
   for (let i = 0; i < 2; i++)
-    assert.equal((await (await control('start', command)).json()).phase, 'running')
+    assert.equal((await (await control('start', startWithWords)).json()).phase, 'running')
   assert.equal(joins, 1)
+  assert.deepEqual(sttBody.keywords, keywords)
+  const stored = await (await control('status', command)).json()
+  assert.ok(!JSON.stringify(stored).includes('测试词组') && !('vocabulary' in stored))
   assert.equal(sttBody.rtcConfig.channelName, ticket.channel)
   assert.equal(sttBody.rtcConfig.pubBotUid, String(ticket.agent))
   assert.deepEqual(sttBody.rtcConfig.subscribeAudioUids, [String(ticket.uid)])

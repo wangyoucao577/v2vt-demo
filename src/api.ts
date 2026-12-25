@@ -1,3 +1,4 @@
+import type { Vocabulary } from './vocabulary.ts'
 import type { Engine } from './contract.ts'
 import type { Run } from '../worker/lifecycle.ts'
 export type Ticket = {
@@ -14,7 +15,15 @@ export class Problem extends Error {}
 export async function control<T = Run>(
   op: string,
   id: string,
-  options: { engine?: Engine; source?: string; target?: string; epoch?: number; claim?: string } = {},
+  options: {
+    vocabulary?: Vocabulary
+    vocabularyScope?: string
+    engine?: Engine
+    source?: string
+    target?: string
+    epoch?: number
+    claim?: string
+  } = {},
 ): Promise<T> {
   const cancel = new AbortController()
   const deadline = setTimeout(() => cancel.abort(), 18000)
@@ -29,6 +38,10 @@ export async function control<T = Run>(
     })
     if (response.status === 401 || response.type === 'opaqueredirect')
       throw new Problem('Waiting for sign-in. Reload to continue.')
+    if (response.status === 413)
+      throw new Problem('The request is too large. Shorten the vocabulary and try again.')
+    if (op === 'start' && response.status === 400)
+      throw new Problem('Check the vocabulary format and try again.')
     if (response.status === 403) throw new Problem('Access denied')
     if (response.status === 409) throw new Problem('Another tab is using this record')
     if (response.status === 422) throw new Problem('This language pair is unavailable.')

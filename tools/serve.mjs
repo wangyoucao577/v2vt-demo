@@ -1,3 +1,4 @@
+import { startBodyBytes } from '../src/contract.ts'
 import { localWorker } from './runtime.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -188,13 +189,16 @@ const server = createServer(async (req, res) => {
       req.headers['content-type'] !== 'application/json'
     )
       return end(403)
-    let raw = ''
-    for await (const chunk of req) {
-      raw += chunk
-      if (raw.length > 1024) return end(413)
-    }
-    const { id, source, target, epoch, claim, engine } = JSON.parse(raw)
     const op = path.slice(5)
+    let remaining = op === 'start' ? startBodyBytes : 1024
+    const chunks = []
+    for await (const chunk of req) {
+      remaining -= chunk.length
+      if (remaining < 0) return end(413)
+      chunks.push(chunk)
+    }
+    const { id, source, target, epoch, claim, engine, vocabulary, vocabularyScope } =
+      JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (op !== 'config' && !/^[0-9a-f]{32}$/.test(id)) return end(400)
     if (op === 'start') {
       checkUsage(testCeiling(o.scenario) / 60000)
@@ -207,7 +211,7 @@ const server = createServer(async (req, res) => {
       if (!ready.body.id) return end(409)
       if (!isTerminal(ready.body)) active.add(id)
     }
-    const result = await act(op, { id, source, target, epoch, claim, engine })
+    const result = await act(op, { id, source, target, epoch, claim, engine, vocabulary, vocabularyScope })
     if (result.body?.phase) await journal(id, result.body)
     return end(result.status, JSON.stringify(result.body))
   } catch {

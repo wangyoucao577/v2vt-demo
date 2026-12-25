@@ -13,7 +13,7 @@ The checked-in configuration contains no account identifiers, credentials, priva
 | Worker binding | Purpose |
 |---|---|
 | AGORA_APP_ID, AGORA_APP_CERTIFICATE | Dedicated live project credentials. The browser receives only the App ID and short client permissions |
-| SERVICE_PROFILE | Server-only JSON supplied by the service operator. Use the approved service path, server-side feature properties, supported pairs and positive idle timeout. Keep this out of GitHub |
+| SERVICE_PROFILE | Server-only JSON supplied by the service operator. Use the approved service path, server-side feature properties, legacy direction hints and positive idle timeout. Keep this out of GitHub |
 | OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET | Credentials from the dedicated GitHub OAuth App, stored only on the Worker |
 | OWNER_GITHUB_ID | Numeric ID of the single owner of the deployment repository |
 | ALLOWED_GITHUB_USERS | Optional comma-separated GitHub usernames for translation access. Omit for owner-only access |
@@ -40,7 +40,7 @@ Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN`
 
 ## STT prerequisites
 
-For the STT option, enable [Real-Time Speech-to-Text](https://docs.agora.io/en/realtime-media/speech-to-text/get-started/quickstart) on the same Agora project. The Worker uses the existing project bindings to issue RTC credentials for the STT 7.x API. The live-service switch applies to both engines. A configured Worker advertises the supported direction without starting a task. **Check connection** checks the selected engine's list API. It cannot confirm audio delivery or translation quality.
+For the STT option, enable [Real-Time Speech-to-Text](https://docs.agora.io/en/realtime-media/speech-to-text/get-started/quickstart) on the same Agora project. The Worker uses the existing project bindings to issue RTC credentials for the STT 7.x API. The live-service switch applies to both engines. Selectable directions come from the shared catalog. The provider may reject unsupported combinations or Auto. **Check connection** checks the selected engine's list API. It cannot confirm audio delivery or translation quality.
 
 STT incurs [transcription and translation charges](https://docs.agora.io/en/realtime-media/speech-to-text/reference/pricing). The application uses one target and one input language. No cloud caption recording is requested. For a pending stop, use **Check stop** on the original record before starting another session.
 

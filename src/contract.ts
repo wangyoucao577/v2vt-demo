@@ -8,12 +8,13 @@ export const defaultPairs = [
   ['ja-JP', 'zh-CN'],
   ['zh-CN', 'en-US'],
 ]
+// Transport budget in UTF-8 bytes, independent of provider word counts.
+export const startBodyBytes = 1024 * 1024
 export type Config = {
+  vocabularyScope?: string
   configured: boolean
   enabled: boolean
   provider: boolean
-  pairs: string[][]
-  sttPairs?: string[][]
   local?: boolean
   github?: boolean
 }

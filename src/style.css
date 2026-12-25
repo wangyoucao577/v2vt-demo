@@ -1699,3 +1699,90 @@ aside button {
     transition: none !important;
   }
 }
+.panel-body .vocabulary {
+  padding-block: 12px;
+}
+.vocabulary-toggle {
+  width: 100%;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  padding-inline: 0;
+}
+.vocabulary-toggle svg:first-child {
+  color: var(--accent);
+}
+.vocabulary-toggle svg:last-child {
+  margin-left: auto;
+}
+.vocabulary-toggle[aria-expanded=true] svg:last-child {
+  transform: rotate(180deg);
+}
+.vocabulary-note {
+  font-size: .875rem;
+}
+.vocabulary-field {
+  margin-top: 8px;
+}
+.vocabulary-field > div, .vocabulary-save {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.vocabulary-field label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.vocabulary-field button {
+  color: var(--accent);
+  flex: none;
+}
+.vocabulary-field [role=switch] span {
+  width: 34px;
+  height: 20px;
+  border-radius: 12px;
+  padding: 3px;
+  background: #84969a;
+}
+.vocabulary-field [role=switch] span::after {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+}
+.vocabulary-field [aria-checked=true] span {
+  background: var(--accent);
+}
+.vocabulary-field [aria-checked=true] span::after {
+  transform: translateX(14px);
+}
+.vocabulary-field textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #acbfbd;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px,1rem);
+  min-height: 80px;
+}
+.vocabulary-field textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.vocabulary-save {
+  padding-block: 12px;
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+.vocabulary-save .primary {
+  min-width: 100px;
+  min-height: 44px;
+  padding: 8px 18px;
+}

@@ -1,3 +1,4 @@
+import type { Vocabulary } from '../src/vocabulary.ts'
 import { sttRequest } from './stt.ts'
 import { profile } from './profile.ts'
 import type { Run } from './lifecycle.ts'
@@ -27,8 +28,9 @@ export async function request(
   app: string,
   token: string,
   raw?: string,
+  vocabulary?: Vocabulary,
 ): Promise<ProviderResult> {
-  if (r.engine === 'stt') return sttRequest(op, r, app, token)
+  if (r.engine === 'stt') return sttRequest(op, r, app, token, vocabulary)
   const config = profile(raw)
   if (!config) return { http: 503, reason: 'PROVIDER_UNAVAILABLE' }
   const base = 'https://api.agora.io' + config.path + '/' + app
@@ -51,8 +53,12 @@ export async function request(
             remote_rtc_uids: [String(r.uid)],
             enable_string_uid: false,
             idle_timeout: config.idleSeconds ?? 120,
-            asr: { language: r.source },
-            translation: { language: r.target ?? 'zh-CN' },
+            asr: { language: r.source, keywords: vocabulary?.keywords },
+            translation: {
+              language: r.target ?? 'zh-CN',
+              terms: vocabulary?.terms,
+              context: vocabulary?.context,
+            },
             tts: { enable: false },
           },
         }
@@ -70,10 +76,14 @@ export async function request(
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
   if (!response.ok) {
     const reason =
-      typeof payload?.reason === 'string' && /^[A-Za-z_]{1,45}$/.test(payload.reason)
+      !vocabulary && typeof payload?.reason === 'string' && /^[A-Za-z_]{1,45}$/.test(payload.reason)
         ? payload.reason
         : 'HTTP_' + http
-    return { http, reason, rejected: op === 'join' && [400, 401, 403, 404, 405, 422].includes(http) }
+    return {
+      http,
+      reason,
+      rejected: op === 'join' && [400, 401, 403, 404, 405, 413, 422].includes(http),
+    }
   }
   let item = (payload?.data ?? payload) as Record<string, unknown>
   if (op === 'probe' || op === 'find') {

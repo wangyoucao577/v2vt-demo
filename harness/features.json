@@ -345,6 +345,10 @@
       {
         "level": "L1",
         "ref": "f13-stt-simulated-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-vocabulary-simulated-01"
       }
     ]
   },

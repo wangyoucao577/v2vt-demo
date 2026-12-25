@@ -1,3 +1,4 @@
+import type { Vocabulary } from '../src/vocabulary.ts'
 import type { Run } from './lifecycle.ts'
 import type { Operation, ProviderResult } from './provider.ts'
 import { joinBody } from './stt-body.ts'
@@ -13,6 +14,7 @@ export async function sttRequest(
   r: Run,
   app: string,
   token: string,
+  vocabulary?: Vocabulary,
 ): Promise<ProviderResult> {
   const base = 'https://api.agora.io/api/speech-to-text/v1/projects/' + app
   const call = async (path: string, method = 'GET', body?: unknown) => {
@@ -78,6 +80,7 @@ export async function sttRequest(
     })
     result = await call('/join', 'POST', {
       ...body,
+      keywords: vocabulary?.keywords,
       rtcConfig: { ...body.rtcConfig, pubBotToken: token },
     })
   } else {
@@ -95,7 +98,11 @@ export async function sttRequest(
   }
   const { http, data, reason } = result
   if (reason)
-    return { http, reason, rejected: op === 'join' && [400, 401, 403, 404, 405, 422].includes(http) }
+    return {
+      http,
+      reason,
+      rejected: op === 'join' && [400, 401, 403, 404, 405, 413, 422].includes(http),
+    }
   const task = data?.data ?? data
   if (!identifier(task?.agent_id) || (op === 'query' && task.agent_id !== r.agentId))
     return { http, reason: 'IDENTITY_UNCONFIRMED' }

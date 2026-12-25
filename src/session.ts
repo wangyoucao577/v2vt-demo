@@ -1,8 +1,10 @@
+import { activeVocabulary } from './vocabulary.ts'
+import { loadVocabulary } from './vocabulary-store.ts'
 import { Microphone } from './input.ts'
 import { connectionLabels, connectionState, recordConnection } from './connections.ts'
 import { Problem, control, safeError, type Ticket } from './api.ts'
 import { validDirection, isSource } from './languages.ts'
-import { defaultPairs, type Config, type Engine } from './contract.ts'
+import type { Config, Engine } from './contract.ts'
 import {
   inputStatus,
   merge,
@@ -32,7 +34,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const randomId = () => crypto.randomUUID().replaceAll('-', '')
 type Mode = 'mic' | 'link' | 'live'
 export class Session {
-  config: Config = { configured: false, enabled: false, provider: false, pairs: defaultPairs }
+  config: Config = { configured: false, enabled: false, provider: false }
   checked = ''
   sdkCheck = ''
   phase = 'Ready'
@@ -113,6 +115,12 @@ export class Session {
   get interrupted() {
     return !!this.summary?.interrupted && !this.active && !this.stopping
   }
+  get sttAvailable() {
+    return this.config.configured && this.config.provider
+  }
+  get vocabularyScope() {
+    return this.config.local ? 'local' : this.config.vocabularyScope
+  }
   get validPair() {
     return validDirection(this.source, this.target)
   }
@@ -131,7 +139,7 @@ export class Session {
       this.interrupted || this.switching || this.sdkCheck === 'Checking…' || this.checked === 'Checking…'
   }
   selectEngine(engine: Engine) {
-    if (this.engineLocked || engine === this.engine || (engine === 'stt' && !this.config.sttPairs?.length)) return
+    if (this.engineLocked || engine === this.engine || (engine === 'stt' && !this.sttAvailable)) return
     this.engine = engine
     remember('engine', engine)
     this.checked = this.sdkCheck = this.error = this.note = ''
@@ -605,7 +613,7 @@ export class Session {
     if ((mode === 'live' && !this.config.enabled) || (mode !== 'mic' && !this.config.configured)) return
     const prior = resume ? this.history.find((r) => r.id === resume) : undefined
     const engine = resume ? prior?.engine ?? 'v2vt' : this.engine
-    if (mode !== 'mic' && ((!resume && !this.validPair) || (engine === 'stt' && !this.config.sttPairs?.length))) {
+    if (mode !== 'mic' && ((!resume && !this.validPair) || (engine === 'stt' && !this.sttAvailable))) {
       this.error = 'This language pair is unavailable.'
       this.notify()
       return
@@ -753,6 +761,13 @@ export class Session {
         if (!current()) return
         this.tab.postMessage('changed')
       }
+      const vocabularyScope = this.vocabularyScope
+      const vocabulary = mode === 'live' && !usingExisting && vocabularyScope
+        ? activeVocabulary(await loadVocabulary(vocabularyScope).catch(() => {
+            throw new Problem('Storage unavailable')
+          }), engine)
+        : undefined
+      if (!current()) return
       this.setPhase('Preparing access')
       const prep = performance.now()
       const ticket = await control<Ticket>(
@@ -813,19 +828,24 @@ export class Session {
       const before = performance.now()
       let result: Run
       try {
-        result = await control(usingExisting ? 'status' : 'start', runId, { epoch: ticket.epoch })
-      } catch {
+        result = await control(usingExisting ? 'status' : 'start', runId, {
+          epoch: ticket.epoch,
+          ...(vocabulary && {engine, vocabularyScope, vocabulary}),
+        })
+      } catch (e) {
+        if (e instanceof Problem && !e.message.startsWith('Control ')) throw e
         result = await control('status', runId)
       }
       if (!current()) return
       this.updateRemote(result)
       this.metrics.startMs = Math.round(performance.now() - before)
       if (result.phase !== 'running') {
-        const hint = result.phase === 'rejected' && [400, 422].includes(result.lastHttp ?? 0)
-          ? ' · ' + (this.source === 'auto'
-            ? 'Check your settings or choose a specific source language.'
-            : 'Try another language pair or engine.')
-          : ''
+        let hint = ''
+        if (result.phase === 'rejected' && [400, 413, 422].includes(result.lastHttp ?? 0)) {
+          if (vocabulary) hint = ' · Check language and vocabulary settings.'
+          else if (this.source === 'auto') hint = ' · Check your settings or choose a specific source language.'
+          else hint = ' · Try another language pair or engine.'
+        }
         throw new Problem('Start failed · ' + (this.metrics.reason || result.lastHttp || result.phase) + hint)
       }
       this.syncConnection()
