@@ -749,7 +749,6 @@ footer {
   align-items: center;
   gap: 6px;
 }
-.run-state small svg,
 .wake svg,
 .dot.on ~ .status {
   color: var(--accent);
@@ -1366,9 +1365,6 @@ aside button {
     font-size: 0.75rem;
     justify-self: end;
     margin: 0;
-  }
-  .run-state small svg {
-    display: none;
   }
   .status {
     font-size: 0.875rem;

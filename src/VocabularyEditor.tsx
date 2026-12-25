@@ -95,7 +95,7 @@ export function VocabularyEditor({ scope, engine, locked }: Props) {
       }
       const saved = await saveVocabulary(scope, result.fields, engine)
       setDraft(saved)
-      setStatus('Saved on this device')
+      setStatus('Saved')
       setLine(undefined)
     } catch {
       setStatus('Storage unavailable')
@@ -178,9 +178,13 @@ export function VocabularyEditor({ scope, engine, locked }: Props) {
             </p>
           )}
           <div className="vocabulary-save">
-            <small role="status">{status && t(status)}</small>
-            <button className="primary" disabled={busy || locked || !verified || !draft} onClick={save}>
-              {t('Save')}
+            <small role="status">{status && status !== 'Saved' && t(status)}</small>
+            <button
+              className="primary"
+              disabled={busy || locked || !verified || !draft || status === 'Saved'}
+              onClick={save}
+            >
+              {t(status === 'Saved' ? 'Saved' : 'Save')}
             </button>
           </div>
         </>
