@@ -507,6 +507,10 @@
       {
         "level": "L1",
         "ref": "f24-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f24-list-actions-01"
       }
     ]
   },

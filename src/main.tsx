@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   Download,
   Globe,
@@ -30,6 +29,7 @@ import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
 import { Reader } from './Reader.tsx'
+import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
 import { displayValue, groups, label, report } from './diagnostics.ts'
 import './style.css'
@@ -47,7 +47,7 @@ const dt = (n: number) =>
   })
 const duration = (r: Summary) => clock(r.elapsed ?? ((r.ended ?? r.started) - r.started) / 1000)
 
-type Panel = 'menu' | 'settings' | 'diagnostics' | 'delete' | null
+type Panel = 'menu' | 'settings' | 'diagnostics' | null
 function Mark() {
   return (
     <span className="mark" aria-hidden>
@@ -101,10 +101,12 @@ function Locale() {
 function Nav({
   view,
   onOpen,
+  onAction,
   panel,
 }: {
   view?: Summary
   onOpen: (id?: string) => void
+  onAction: (action: RecordAction) => void
   panel: (n: Panel) => void
 }) {
   const { t } = useTranslation()
@@ -128,28 +130,34 @@ function Nav({
       <div className="records">
         {!s.history.length && <p className="no-history">{t('No history on this device')}</p>}
         {s.history.map((r) => (
-          <button
-            key={r.id}
-            className={'record ' + (view?.id === r.id ? 'selected' : '')}
-            onClick={() => onOpen(r.id)}
-          >
-            <span>
-              <strong>{dt(r.started)}</strong>
-              <small>
-                {lang(r.source)} → {lang(r.target ?? 'zh-CN')}
-              </small>
-              <small>
-                {duration(r)} · {r.engine === 'stt' ? 'STT' : 'V2VT'}
-                {r.gaps.length ? ' · ' + t(gapLabel(r.gapKinds?.at(-1))) : ''}
-                {r.stop === 'pending'
-                  ? ' · ' + t('Check stop')
-                  : !r.ended
-                    ? ' · ' + t(r.interrupted ? 'Interrupted' : 'In progress')
-                    : ''}
-              </small>
-            </span>
-            <ChevronRight size={16} />
-          </button>
+          <div key={r.id} className={'record-row' + (view?.id === r.id ? ' selected' : '')}>
+            <button className="record" onClick={() => onOpen(r.id)}>
+              <span>
+                <strong dir="auto" title={r.title}>
+                  {r.title || dt(r.started)}
+                </strong>
+                {r.title && <small>{dt(r.started)}</small>}
+                <small>
+                  {lang(r.source)} → {lang(r.target ?? 'zh-CN')}
+                </small>
+                <small>
+                  {duration(r)} · {r.engine === 'stt' ? 'STT' : 'V2VT'}
+                  {r.gaps.length ? ' · ' + t(gapLabel(r.gapKinds?.at(-1))) : ''}
+                  {r.stop === 'pending'
+                    ? ' · ' + t('Check stop')
+                    : !r.ended
+                      ? ' · ' + t(r.interrupted ? 'Interrupted' : 'In progress')
+                      : ''}
+                </small>
+              </span>
+            </button>
+            <RecordActions
+              record={r}
+              name={r.title || dt(r.started)}
+              removable={s.canRemove(r)}
+              onChoose={onAction}
+            />
+          </div>
         ))}
       </div>
       <div className="navbottom">
@@ -371,6 +379,7 @@ function App() {
   useSyncExternalStore(s.subscribe, s.snapshot)
   const { t, i18n } = useTranslation()
   const [panel, setPanel] = useState<Panel>(null)
+  const [action, setAction] = useState<RecordAction>()
   const [view, setView] = useState<{ run: Summary; rows: Row[] }>()
   const [size, setSize] = useState(Math.max(0, Math.min(3, Number(preference('size', '0')) || 0)))
   const [original, setOriginal] = useState(preference('original', '1') === '1')
@@ -399,13 +408,12 @@ function App() {
     setPanelError('')
   }
   const request = useRef(0)
-  const viewer = view?.run
+  const viewer = view && (s.history.find((r) => r.id === view.run.id) ?? view.run)
   const test = s.active && s.mode === 'mic'
   const live = s.active && s.mode === 'live'
   const locked = s.active || s.stopping || s.busy
   const activeSummary = viewer ?? s.summary
   const showHistory = !!viewer
-  const isLiveHistory = showHistory && viewer.id === s.summary?.id
   const rows = useMemo(
     () => (view ? view.rows : sortRows(Array.from(s.rows.values()))),
     [view, s.changes],
@@ -480,14 +488,6 @@ function App() {
       before?.focus()
     }
   }, [panel])
-  const remove = async () => {
-    try {
-      if (viewer && (await s.remove(viewer.id))) await open()
-      else setPanelError('Another tab is using this record')
-    } catch {
-      setPanelError('Storage unavailable')
-    }
-  }
   const status = txt(s.phase)
   const issue = s.failed
     ? t('Text is not saved. Keep this tab open.')
@@ -496,7 +496,9 @@ function App() {
   const historyDisabled = s.active || s.stopping || s.failed || !!s.store.unsaved
   const recordCanResume = viewer && (viewer.interrupted || !viewer.ended) && viewer.stop !== 'pending'
   const showEnd = s.interrupted && !s.pendingStop && !locked
-  const sidebar = <Nav view={viewer} panel={changePanel} onOpen={(id) => void open(id)} />
+  const sidebar = (
+    <Nav view={viewer} panel={changePanel} onOpen={(id) => void open(id)} onAction={setAction} />
+  )
   const startButton = (
     <button
       className="primary"
@@ -586,13 +588,20 @@ function App() {
               {t(live ? 'Back to live' : 'Back')}
             </button>
             <div>
-              <b>
-                {dt(viewer.started)} · {duration(viewer)}
+              <b dir="auto" title={viewer.title}>
+                {viewer.title || dt(viewer.started)} · {duration(viewer)}
               </b>
-              <small>{viewer.ended ? dt(viewer.ended) : t('Interrupted')}</small>
+              <small>
+                {viewer.title && dt(viewer.started) + ' – '}
+                {viewer.ended ? dt(viewer.ended) : t('Interrupted')}
+              </small>
             </div>
-            {viewer.ended && viewer.stop !== 'pending' && !(isLiveHistory && historyDisabled) && (
-              <IconButton title="Delete record" icon={<Trash2 />} action={() => changePanel('delete')} />
+            {s.canRemove(viewer) && (
+              <IconButton
+                title="Delete record"
+                icon={<Trash2 />}
+                action={() => setAction({ kind: 'delete', record: viewer })}
+              />
             )}
           </div>
         )}
@@ -809,15 +818,7 @@ function App() {
             className="panel"
             role="dialog"
             aria-modal="true"
-            aria-label={t(
-              panel === 'menu'
-                ? 'History'
-                : panel === 'delete'
-                  ? 'Delete record'
-                  : panel === 'settings'
-                    ? 'Settings'
-                    : 'Diagnostics',
-            )}
+            aria-label={t(panel === 'menu' ? 'History' : panel === 'settings' ? 'Settings' : 'Diagnostics')}
             tabIndex={-1}
             ref={section}
           >
@@ -841,29 +842,11 @@ function App() {
             ) : (
               <>
                 <div className="panel-title">
-                  <h2>
-                    {t(
-                      panel === 'delete'
-                        ? 'Delete this local record?'
-                        : panel === 'settings'
-                          ? 'Settings'
-                          : 'Diagnostics',
-                    )}
-                  </h2>
+                  <h2>{t(panel === 'settings' ? 'Settings' : 'Diagnostics')}</h2>
                   <IconButton title="Close" icon={<X />} action={() => changePanel(null)} />
                 </div>
                 <div className="panel-body">
-                  {panel === 'delete' ? (
-                    <>
-                      <p>{t('This permanently deletes the text from this browser.')}</p>
-                      <div className="group">
-                        <button onClick={() => changePanel(null)}>{t('Cancel')}</button>
-                        <button className="danger" onClick={() => void remove()}>
-                          {t('Delete')}
-                        </button>
-                      </div>
-                    </>
-                  ) : panel === 'diagnostics' ? (
+                  {panel === 'diagnostics' ? (
                     <Diagnostics />
                   ) : (
                     <>
@@ -996,6 +979,16 @@ function App() {
             )}
           </div>
         </div>
+      )}
+      {action && (
+        <RecordDialog
+          action={action}
+          date={dt(action.record.started)}
+          onSave={(name) =>
+            action.kind === 'rename' ? s.rename(action.record, name) : s.remove(action.record)
+          }
+          onClose={() => setAction(undefined)}
+        />
       )}
     </>
   )

@@ -5,6 +5,7 @@ import type { Timeline } from './connections.ts'
 
 export type Summary = Timeline & {
   id: string
+  title?: string
   engine?: Engine
   source: string
   target?: string
@@ -54,6 +55,8 @@ export async function saveSummary(record: Summary) {
     (before.segment ?? 0) < (snapshot.segment ?? 0) ||
     ((before.segment ?? 0) === (snapshot.segment ?? 0) && (before.epoch ?? 0) <= (snapshot.epoch ?? 0))
   ) {
+    // A periodic save or a resumed task must not undo a rename in another tab.
+    if (before) snapshot.title = before.title
     await tx.store.put(snapshot)
   }
   await tx.done
@@ -69,10 +72,25 @@ export async function readRun(id: string) {
   ])
   return { run, rows }
 }
-export async function removeRecord(id: string) {
+export const titleLimit = 120
+
+export async function renameRecord(record: Summary, name: string) {
+  const title = name.trim()
+  if (!title || title.length > titleLimit) return false
+  const tx = (await db()).transaction('runs', 'readwrite')
+  const current = await tx.store.get(record.id)
+  if (!current || current.title !== record.title) return false
+  await tx.store.put({ ...current, title })
+  await tx.done
+  return true
+}
+
+export async function removeRecord(record: Summary) {
+  const { id } = record
   const tx = (await db()).transaction(['runs', 'captions'], 'readwrite')
   const summary = await tx.objectStore('runs').get(id)
   if (!summary?.ended || summary.stop === 'pending') return false
+  if (summary.title !== record.title || summary.ended !== record.ended) return false
   let cursor = await tx.objectStore('captions').index('run').openCursor(id)
   while (cursor) {
     await cursor.delete()
