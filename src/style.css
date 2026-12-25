@@ -741,6 +741,67 @@ aside button {
   padding: 8px;
   font-size: 15px;
 }
+.panel-body .basic-info {
+  padding-block: 12px;
+  font-size: 14px;
+}
+.basic-heading,
+.basic-info dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.basic-heading {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.basic-heading h3 {
+  margin: 0;
+}
+.basic-info button {
+  flex: none;
+  min-width: 44px;
+  gap: 6px;
+  color: var(--accent);
+}
+.basic-info button:disabled {
+  color: var(--sub);
+}
+.basic-info .copy-error {
+  color: var(--stop);
+}
+.copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.basic-info dl > div {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  padding-block: 3px;
+}
+.basic-info dl > div + div {
+  border-top: 1px solid #edf2f1;
+}
+.basic-info dd > span {
+  font: 13px/1.5 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  user-select: all;
+}
+@media (max-width: 450px) {
+  .basic-info dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 9px;
+  }
+  .basic-info dt {
+    font-size: 13px;
+  }
+}
 .diag {
   font-size: 14px;
 }

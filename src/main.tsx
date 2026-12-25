@@ -30,6 +30,7 @@ import { readRun, type Summary } from './storage.ts'
 import { clock, locale, language, localText as txt, languages, preference, remember } from './i18n.ts'
 import { inputStatus, type Row } from './core.ts'
 import { Reader } from './Reader.tsx'
+import { BasicInfo } from './BasicInfo.tsx'
 import { displayValue, groups, label, report } from './diagnostics.ts'
 import './style.css'
 
@@ -302,6 +303,7 @@ function Diagnostics() {
   }
   return (
     <>
+      <BasicInfo stats={data} local={s.configPending || s.config.local} />
       <p className="sub">{t('Reports omit text, device names, IDs and credentials.')}</p>
       <div className="group">
         <button onClick={copy}>

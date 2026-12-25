@@ -128,6 +128,10 @@ const zh: Record<string, string> = {
     '同传音频直接发送至 Agora，不保存录音。',
   'Bilingual text stays in this browser. Clearing site data removes your history.':
     '双语文字保存在本浏览器。清除站点数据将删除历史记录。',
+  'Basic Info': '基本信息',
+  'Copy All': '全部复制',
+  'Copy {{field}}': '复制{{field}}',
+  'Copy failed. Select the text to copy manually.': '复制失败，请选中文字手动复制。',
   'Copy report': '复制诊断报告',
   'Download report': '下载诊断报告',
   Copied: '已复制',
