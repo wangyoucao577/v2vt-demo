@@ -145,12 +145,14 @@ time {
   outline: none;
 }
 .sidebar-hide,
-.sidebar-tools {
+.sidebar-show,
+.sidebar-collapsed > .icon {
   display: none;
 }
 @media (min-width: 1100px) and (min-height: 521px) {
   .rail .sidebar-hide,
-  .sidebar-tools {
+  .sidebar-show,
+  .sidebar-collapsed > .icon {
     display: inline-flex;
     flex: none;
     justify-content: center;
@@ -166,25 +168,36 @@ time {
   .rail .logo {
     font-size: min(1.5625rem, 15cqw);
   }
-  .sidebar-tools {
-    align-items: center;
-    margin-left: calc(16px - var(--edge));
-  }
   .sidebar-show {
     gap: 16px;
+    margin-left: calc(16px - var(--edge));
   }
-  .sidebar-tools + .direction {
+  .sidebar-show + .direction {
     margin-right: auto;
     position: relative;
     padding-left: 18px;
   }
-  .sidebar-tools + .direction::before {
+  .sidebar-show + .direction::before {
     content: '';
     position: absolute;
     left: 0;
     height: 24px;
     width: 1px;
     background: var(--line);
+  }
+  /* Keep the slider icon at the same bottom-left position in both states. */
+  .rail .navbottom button {
+    height: 44px;
+    padding-block: 6px;
+  }
+  footer.sidebar-collapsed {
+    position: relative;
+    padding-left: 80px;
+  }
+  .sidebar-collapsed > .icon {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
   }
 }
 nav {
