@@ -3,6 +3,7 @@ import type { Run } from './lifecycle.ts'
 import type { Operation, ProviderResult } from './provider.ts'
 import { joinBody } from './stt-body.ts'
 import { explicitRejection, providerCode } from '../src/startup.ts'
+import { redactRequest, type CaptureRequest } from '../src/request-body.ts'
 
 const states = ['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'RECOVERING', 'FAILED']
 const identifier = (id: unknown): id is string =>
@@ -16,15 +17,18 @@ export async function sttRequest(
   app: string,
   token: string,
   vocabulary?: Vocabulary,
+  capture?: CaptureRequest,
 ): Promise<ProviderResult> {
   const base = 'https://api.agora.io/api/speech-to-text/v1/projects/' + app
   const call = async (path: string, method = 'GET', body?: unknown) => {
+    const encoded = body ? JSON.stringify(body) : undefined
+    if (path === '/join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)))
     const response = await fetch(base + path, {
       method,
       redirect: 'manual',
       signal: AbortSignal.timeout(5500),
       headers: { 'Content-Type': 'application/json', Authorization: 'agora token="' + token + '"' },
-      body: body ? JSON.stringify(body) : undefined,
+      body: encoded,
     })
     const http = response.status
     const payload = await response.json().catch(() => null)

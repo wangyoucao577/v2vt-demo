@@ -16,6 +16,7 @@ import { checkGapRecovery } from './gap-recovery.mjs'
 import { checkStartupFailures } from './sdk-startup.mjs'
 import { checkSttIntegration } from './stt-integration.mjs'
 import { checkStartRecovery } from './start-recovery.mjs'
+import { checkStartRequest } from './start-request.mjs'
 import { checkSttDemo } from './stt-browser.mjs'
 import { checkLocalInput } from './local-input.mjs'
 import { checkDesktopLayout, checkMobileLayout } from './layout.mjs'
@@ -260,6 +261,7 @@ try {
   await checkSttDemo(browser)
   await checkSttIntegration(browser, url, mockRoute)
   await checkStartRecovery(browser, url, mockRoute)
+  await checkStartRequest(browser, url, mockRoute)
   await checkDefaultLanguage(browser, url, screenshots)
   await checkLanguageSwitch(browser, url, mockRoute, screenshots)
   await checkLanguagePreference(url, mockRoute, screenshots)

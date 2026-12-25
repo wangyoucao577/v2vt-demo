@@ -66,6 +66,13 @@ const zh: Record<string, string> = {
   'Sign out': '退出登录',
   'Could not sign out. Try again.': '未能退出登录，请重试。',
   Diagnostics: '诊断',
+  'Start request body': '启动请求参数',
+  'Copy request body': '复制请求参数',
+  'Redacted parameters': '脱敏后的参数',
+  'No captured start request. Available after a new start on this version.':
+    '尚未捕获启动请求。使用此版本发起新同传后可查看。',
+  'Credentials, IDs, personal vocabulary and other text values are redacted. This snapshot is excluded from the diagnostic report.':
+    '凭据、身份标识、个人热词及其他文本值已脱敏。此快照不包含在诊断报告中。',
   'Interface language': '界面语言',
   Original: '原文',
   'Start Translation': '开始同传',

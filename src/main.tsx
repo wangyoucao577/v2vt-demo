@@ -36,6 +36,7 @@ import { languageLabel } from './languages.ts'
 import { Reader } from './Reader.tsx'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
+import { StartRequest } from './StartRequest.tsx'
 import { displayValue, groups, label, report } from './diagnostics.ts'
 import markUrl from './tingyi.svg?url'
 import './style.css'
@@ -307,6 +308,7 @@ function Diagnostics() {
         </button>
       </div>
       {result && <p role="status">{t(result)}</p>}
+      <StartRequest body={s.startRequest} engine={s.summary?.engine ?? s.engine} />
       <div className="diag">
         <p>
           {new Date().toLocaleString(locale())}

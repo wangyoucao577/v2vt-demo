@@ -6,6 +6,7 @@ import type { Session } from '../src/session.ts'
 test('diagnostic export drops opaque text even inside known fields', () => {
   Object.assign(globalThis, { __VERSION__: 'test' })
   const input = {
+    startRequest: 'private-request-body',
     phase: 'private-phase',
     config: { appId: 'private-app', vocabularyScope: 'private-scope' },
     vocabulary: { keywords: ['private-keyword'], context: 'private-context' },

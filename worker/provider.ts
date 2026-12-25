@@ -3,6 +3,7 @@ import { sttRequest } from './stt.ts'
 import { profile } from './profile.ts'
 import type { Run } from './lifecycle.ts'
 import { explicitRejection, providerCode } from '../src/startup.ts'
+import { redactRequest, type CaptureRequest } from '../src/request-body.ts'
 
 export type ProviderResult = {
   http: number
@@ -30,8 +31,9 @@ export async function request(
   token: string,
   raw?: string,
   vocabulary?: Vocabulary,
+  capture?: CaptureRequest,
 ): Promise<ProviderResult> {
-  if (r.engine === 'stt') return sttRequest(op, r, app, token, vocabulary)
+  if (r.engine === 'stt') return sttRequest(op, r, app, token, vocabulary, capture)
   const config = profile(raw)
   if (!config) return { http: 503, reason: 'PROVIDER_UNAVAILABLE' }
   const base = 'https://api.agora.io' + config.path + '/' + app
@@ -66,11 +68,13 @@ export async function request(
       : op === 'leave'
         ? {}
         : undefined
+  const encoded = body ? JSON.stringify(body) : undefined
+  if (op === 'join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)))
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
     redirect: 'manual',
     headers: { 'Content-Type': 'application/json', Authorization: 'agora token="' + token + '"' },
-    body: body ? JSON.stringify(body) : undefined,
+    body: encoded,
     signal: AbortSignal.timeout(5500),
   })
   const http = response.status

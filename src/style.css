@@ -1067,6 +1067,26 @@ aside button {
   padding-block: 12px;
   font-size: 0.875rem;
 }
+.start-request pre {
+  margin-block: 12px;
+  padding: 12px;
+  max-height: 380px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.8125rem/1.6 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color: var(--ink);
+  background: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.start-request .basic-heading {
+  flex-wrap: wrap;
+}
+.start-request summary {
+  margin-top: 12px;
+  cursor: pointer;
+}
 .basic-heading,
 .basic-info dd {
   display: flex;

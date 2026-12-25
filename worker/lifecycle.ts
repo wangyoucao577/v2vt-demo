@@ -22,6 +22,7 @@ export type Run = {
   submitted?: number
   startHttp?: number
   startError?: string
+  startRequest?: string
   started?: number
   requested?: number
   stopped?: number
