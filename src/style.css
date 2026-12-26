@@ -749,8 +749,19 @@ h1 {
   --time-gap: 10px;
   --column-gap: 24px;
   --leading: 1.56;
+  --original-size: max(10px, calc(var(--secondary) * var(--factor)));
+  --original-line: calc(var(--original-size) * var(--leading));
+  --translation-line: calc(var(--size) * var(--factor) * var(--leading));
   /* Fit more lines at the new compact settings without changing the existing four sizes. */
   --spacing: min(1, calc(var(--factor) / 0.85));
+}
+/* Fractional grid tracks can be a fraction shorter than the rendered line,
+   enough to move the scroll position one pixel when the other side arrives. */
+@supports (height: round(up, 1.5px, 1px)) {
+  .reader {
+    --original-line: round(up, var(--original-size) * var(--leading), 1px);
+    --translation-line: round(up, var(--size) * var(--factor) * var(--leading), 1px);
+  }
 }
 .lines {
   max-width: 1080px;
@@ -770,7 +781,7 @@ article {
 article > div {
   padding: calc(33px * var(--spacing)) 0 calc(31px * var(--spacing));
 }
-article + article > div {
+.reader:not([data-live]) article + article > div {
   border-top: 1px solid var(--line);
 }
 article time {
@@ -786,9 +797,46 @@ article p {
   letter-spacing: 0.005em;
 }
 article .minor {
-  font-size: max(10px, calc(var(--secondary) * var(--factor)));
+  font-size: var(--original-size);
   color: var(--sub);
   margin-bottom: calc(10px * var(--spacing));
+}
+/* Keep the timestamp slot in the flow so revealing a time never pushes text. */
+time.on-demand {
+  opacity: 0;
+}
+.reader:focus-visible time.on-demand,
+article:focus time.on-demand {
+  opacity: 1;
+}
+@media (hover: hover) {
+  article:hover time.on-demand {
+    opacity: 1;
+  }
+}
+.reader[data-live] article > div {
+  padding-block: var(--live-padding, calc(16px * var(--spacing)));
+}
+.reader[data-live] article time {
+  padding-top: var(--live-time-padding, calc(20px * var(--spacing)));
+}
+/* Reserve both baselines, including when only the translation has arrived.
+   Longer text can still grow either row without clipping. */
+.reader[data-stacked] article > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--original-line), auto) minmax(var(--translation-line), auto);
+  row-gap: calc(6px * var(--spacing));
+}
+.reader[data-stacked] .minor {
+  grid-row: 1;
+  margin: 0;
+}
+.reader[data-stacked] [data-side=translation] {
+  grid-row: 2;
+}
+.reader[data-stacked] .warning {
+  grid-row: 3;
 }
 .columns article {
   contain-intrinsic-block-size: auto 68px;
@@ -800,7 +848,7 @@ article .minor {
   display: grid;
   grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
   /* Reserve the taller line even when the original arrives first. */
-  grid-template-rows: minmax(calc(var(--size) * var(--factor) * var(--leading)), auto);
+  grid-template-rows: minmax(var(--translation-line), auto);
   column-gap: var(--column-gap);
   align-items: start;
   padding-block: calc(16px * var(--spacing));
@@ -1551,6 +1599,8 @@ aside button {
     --size: 23px;
     --secondary: 17px;
     --time-width: 0px;
+    --live-time-padding: 0px;
+    --live-padding: calc(3px * var(--spacing)) calc(9px * var(--spacing));
   }
   .lines {
     padding-top: 6px;
@@ -1566,7 +1616,7 @@ aside button {
   article > div {
     padding: calc(7px * var(--spacing)) 0 calc(14px * var(--spacing));
   }
-  article + article > div {
+  .reader:not([data-live]) article + article > div {
     border-top: 0;
   }
   .history-top {
@@ -1778,6 +1828,8 @@ aside button {
     --size: 22px;
     --secondary: 16px;
     --time-width: 76px;
+    --live-time-padding: calc(21px * var(--spacing));
+    --live-padding: calc(14px * var(--spacing));
   }
   footer,
   .rail .navbottom {

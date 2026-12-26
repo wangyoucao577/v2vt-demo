@@ -7,29 +7,32 @@ import { gapLabel, type GapKind } from './connections.ts'
 import type { Summary } from './storage.ts'
 import type { Row } from './core.ts'
 
+const timestampIntervalMs = 15_000
+
 const CaptionLine = memo(function CaptionLine({
   row,
   original,
   translation,
   ended,
-  start,
+  elapsed,
+  quietTime,
 }: {
   row: Row
   original: boolean
   translation: boolean
   ended: boolean
-  start: number
+  elapsed: number
+  quietTime: boolean
 }) {
   const { t } = useTranslation()
-  const at = row.firstAt ?? row.original?.received ?? row.translation?.received ?? start
   const incomplete = ended && (!row.original?.final || !row.translation?.final)
   const showOriginal = original && row.original
   const showTranslation = translation && row.translation
   if (!showOriginal && !showTranslation && !incomplete) return null
   if (!original && !translation) return null
   return (
-    <article data-row={row.order} data-segment={row.segment ?? 0}>
-      <time>{clock((at - start) / 1000)}</time>
+    <article data-row={row.order} data-segment={row.segment ?? 0} tabIndex={quietTime ? -1 : undefined}>
+      <time className={quietTime ? 'on-demand' : undefined}>{clock(elapsed / 1000)}</time>
       <div>
         {showOriginal && (
           <p
@@ -174,21 +177,29 @@ export function Reader({
   }, [list, original, translation, columns, size, align, live, gapCount])
   const blocks: React.ReactNode[] = []
   let gi = 0
+  let lastStamp = -Infinity
   function gaps(before: number) {
     if (!record) return
     while (gi < record.gaps.length && record.gaps[gi] <= before) {
       const until = record.gaps[gi + 1]
       // Show an active outage once in the live alert, then retain its interval in the transcript.
-      if (until !== undefined || !live)
+      if (until !== undefined || !live) {
+        lastStamp = -Infinity
         blocks.push(
           <Gap key={'gap' + gi} kind={record.gapKinds?.[gi / 2]} at={record.gaps[gi]} until={until} />,
         )
+      }
       gi += 2
     }
   }
   if (visible && record) {
     for (const row of list) {
-      gaps(row.firstAt ?? row.original?.received ?? row.translation?.received ?? 0)
+      const at = row.firstAt ?? row.original?.received ?? row.translation?.received ?? record.started
+      gaps(at)
+      // Hidden single-language rows must not consume the next visible timestamp.
+      if (live && !(original && row.original) && !(translation && row.translation)) continue
+      const quietTime = live && at - lastStamp < timestampIntervalMs
+      if (!quietTime) lastStamp = at
       blocks.push(
         <CaptionLine
           key={row.id}
@@ -196,7 +207,8 @@ export function Reader({
           original={original}
           translation={translation}
           ended={!live}
-          start={record.started}
+          elapsed={at - record.started}
+          quietTime={quietTime}
         />,
       )
     }
@@ -206,6 +218,8 @@ export function Reader({
     <div className="paper">
       <div
         className={'reader size' + size + (columns ? ' columns' : '')}
+        data-live={live || undefined}
+        data-stacked={(live && original && translation && !columns) || undefined}
         style={{ '--factor': factor } as React.CSSProperties}
         tabIndex={0}
         ref={view}

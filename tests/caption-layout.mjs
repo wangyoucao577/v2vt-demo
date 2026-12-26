@@ -22,6 +22,7 @@ async function geometry(page) {
       distance: reader.scrollHeight - reader.scrollTop - reader.clientHeight,
       overflow: reader.scrollWidth - reader.clientWidth,
       last: rect(last),
+      previous: rect(rows.at(-2)),
       original: rect(last.querySelector('[data-side=original]')),
       translation: rect(last.querySelector('[data-side=translation]')),
     }
@@ -45,6 +46,22 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     await page.evaluate((data) => window.sendCaption(...data), args)
     await page.locator('.reader article').last().getByText(args[2], { exact: true }).waitFor()
     return geometry(page)
+  }
+  const checkStacked = async (id, name) => {
+    const results = []
+    for (const sourceFirst of [true, false]) {
+      const side = sourceFirst ? 'original' : 'translation'
+      const first = await send(id, sourceFirst, sourceFirst ? 'Ready?' : '好了。')
+      const pair = await send(id++, !sourceFirst, sourceFirst ? '准备好了吗？' : 'Ready.')
+      assert.ok(pair.original.y + pair.original.height <= pair.translation.y)
+      for (const part of ['previous', 'last', side]) {
+        assert.ok(Math.abs(first[part].y - pair[part].y) <= 1)
+        assert.ok(Math.abs(first[part].height - pair[part].height) <= 1)
+      }
+      assert.ok(Math.abs(pair.distance) <= 1)
+      results.push({ first, pair })
+    }
+    await observe(page, dir, name, results)
   }
   try {
     page.setDefaultTimeout(7500)
@@ -89,6 +106,18 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     assert.equal(completed.count, 50)
     await observe(page, dir, 'F17-columns', { before, columns, draft, left, paired, right, completed })
 
+    const last = page.locator('.reader article').last()
+    const opacity = () => last.locator('time').evaluate((el) => getComputedStyle(el).opacity)
+    await page.mouse.move(0, 0)
+    assert.equal(await opacity(), '0')
+    assert.equal(await last.locator('div').evaluate((el) => getComputedStyle(el).borderTopWidth), '0px')
+    await last.hover()
+    assert.equal(await opacity(), '1')
+    assert.deepEqual((await geometry(page)).last, completed.last)
+    await stacked.click()
+    await checkStacked(50, 'F17-stacked')
+    await side.click()
+
     for (const toggle of [original, translation]) {
       await toggle.uncheck()
       assert.ok(await side.isDisabled())
@@ -111,6 +140,7 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     const phone = await geometry(page)
     assert.ok(phone.original.y + phone.original.height <= phone.translation.y)
     assert.equal(phone.overflow, 0)
+    await checkStacked(52, 'F17-narrow')
     await page.setViewportSize(desktop)
     await page.locator('.reader.columns').waitFor()
     await changeLanguage(page, 'zh-CN')
@@ -128,7 +158,7 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
       assert.ok(Math.abs(reading.offset - paused.offset) <= 1)
     }
     await button('Back to latest').click()
-    const long = await send(50, true, 'A long uninterrupted line '.repeat(12).trim())
+    const long = await send(54, true, 'A long uninterrupted line '.repeat(12).trim())
     assert.ok(long.original.height > completed.original.height)
     assert.equal(long.overflow, 0)
     await button('Stop Translation').click()
@@ -140,7 +170,8 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     const warning = page.locator('article').last().getByText('Incomplete')
     await warning.scrollIntoViewIfNeeded()
     const history = await geometry(page)
-    assert.equal(history.count, 51)
+    assert.equal(history.count, 55)
+    assert.equal(await page.locator('article time.on-demand').count(), 0)
     assert.equal(history.original.x, completed.original.x)
     assert.ok((await warning.boundingBox()).y >= history.original.y + history.original.height)
     await observe(page, dir, 'F17-history', { phone, paused, long, history })
