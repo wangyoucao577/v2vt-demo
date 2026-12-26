@@ -94,6 +94,25 @@ function Gap({ kind, at, until }: { kind?: GapKind; at: number; until?: number }
     </div>
   )
 }
+
+// Consume the space below the text before moving the reader again. A separate
+// spacer keeps the real text height observable without a resize feedback loop.
+function followParagraphs(view: HTMLElement, lines: HTMLElement, spacer: HTMLElement) {
+  const height = view.clientHeight
+  const overflow = lines.offsetHeight - height
+  const last = lines.lastElementChild
+  let space = 0
+  if (last && overflow > 0) {
+    const room = Math.round(height / 4)
+    const remaining = Math.round(view.scrollTop) - overflow
+    // The last paragraph may wrap or be taller than the whole reading area.
+    const tail = lines.getBoundingClientRect().bottom - last.getBoundingClientRect().top
+    const limit = Math.max(0, height - Math.ceil(tail))
+    space = Math.min(limit, remaining < 0 ? room : Math.min(room, remaining))
+  }
+  spacer.style.height = space + 'px'
+}
+
 export function Reader({
   list,
   record,
@@ -118,6 +137,7 @@ export function Reader({
   const { t } = useTranslation()
   const view = useRef<HTMLDivElement>(null)
   const lines = useRef<HTMLDivElement>(null)
+  const spacer = useRef<HTMLDivElement>(null)
   const [follow, setFollow] = useState(live)
   const pos = useRef<{ top: number; row: HTMLElement; offset: number } | null>(null)
   const adjusted = useRef<number | null>(null)
@@ -133,8 +153,10 @@ export function Reader({
     const el = view.current
     if (!el || !visible) return
     const saved = pos.current
-    if (follow) el.scrollTop = el.scrollHeight
-    else if (saved) {
+    if (follow) {
+      if (lines.current && spacer.current) followParagraphs(el, lines.current, spacer.current)
+      el.scrollTop = el.scrollHeight
+    } else if (saved) {
       if (el.contains(saved.row)) {
         const rect = saved.row.getBoundingClientRect()
         // A shorter layout may remove the part of a sentence that was above the viewport.
@@ -261,6 +283,7 @@ export function Reader({
         <div className="lines" ref={lines}>
           {blocks}
         </div>
+        {live && visible && <div ref={spacer} aria-hidden="true" />}
         {!visible && children}
       </div>
       {visible && live && !follow && (

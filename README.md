@@ -28,7 +28,7 @@ Use Node 24, npm and a current installation of Google Chrome.
 
 With both languages visible, use **Stacked** (default) or **Side by side** next to **Aa**. Side by side puts each original on the left and its translation on the right. The browser remembers the layout for live captions and history. Narrow screens and larger captions may temporarily use the stacked layout. Showing just one language uses the full text width.
 
-Live captions use the full reading area without timestamps. Short phrases close together can share a paragraph. When you stop or open a saved translation, each sentence appears separately with its own timestamp.
+Live captions use the full reading area without timestamps. Short phrases close together can share a paragraph. When the screen fills, the reader scrolls several lines at once to leave room for incoming text. When you stop or open a saved translation, each sentence appears separately with its own timestamp.
 
 In **Settings**, choose the interface language and adjust the interface text size from 75% to 125%. Use **Aa** in the toolbar to size captions separately. Both preferences are saved in this browser.
 
