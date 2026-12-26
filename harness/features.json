@@ -361,6 +361,10 @@
       {
         "level": "L1",
         "ref": "f13-join-timeout-auto-cleanup-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-timeout-fast-response-01"
       }
     ]
   },

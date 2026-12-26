@@ -1,7 +1,7 @@
 import agora from 'agora-token'
 import { available, request, type Operation, type ProviderResult } from './provider.ts'
 import { canSubmit, confirm, nextDeadline, recoveryDelay, stopIntent, terminal, type Run } from './lifecycle.ts'
-import { startCode } from '../src/startup.ts'
+import { isStartTimeout, startCode } from '../src/startup.ts'
 
 import { identify, type AccessSettings } from './access.ts'
 import { githubAccess, type GitHubSettings } from './github.ts'
@@ -437,6 +437,13 @@ export class Session {
         } else {
           r.phase = 'uncertain'
           r.requested = Date.now()
+          if (isStartTimeout(r.startError)) {
+            // Return the Join timeout before find/leave/query. The persisted
+            // alarm and the client's stop command handle the original task.
+            await this.save(r)
+            await this.store.setAlarm(Date.now() + 500)
+            return reply(r)
+          }
         }
       }
       if (op === 'heartbeat' && r.phase === 'running' && !r.requested) {

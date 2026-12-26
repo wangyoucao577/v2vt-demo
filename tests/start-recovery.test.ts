@@ -82,6 +82,8 @@ for (const engine of ['stt', 'v2vt'] as const) {
         ' timeout',
       async (t) => {
         const f = fixture(engine)
+        let now = Date.now()
+        t.mock.method(Date, 'now', () => now)
         const limits: number[] = []
         const signals = new Map<AbortSignal, AbortController>()
         t.mock.method(AbortSignal, 'timeout', (ms: number) => {
@@ -117,11 +119,18 @@ for (const engine of ['stt', 'v2vt'] as const) {
         await f.call('prepare')
         const result = await f.call('start')
         assert.equal(limits[0], 10000)
-        assert.ok(limits.slice(1).every((ms) => ms === 5500))
         assert.equal(result.startError, 'UPSTREAM_TIMEOUT')
         assert.equal(result.startHttp, 0)
-        assert.equal(result.phase, 'stopped')
-        assert.equal(result.proof, 'Status query: STOPPED')
+        assert.equal(result.phase, 'uncertain')
+        assert.equal(result.proof, undefined)
+        assert.deepEqual(calls, ['join'], 'No cleanup request may delay the timeout response')
+        assert.equal(f.deadline(), now + 500)
+        now += 500
+        await f.alarm()
+        assert.equal(f.read().phase, 'stopped')
+        assert.equal(f.read().proof, 'Status query: STOPPED')
+        assert.equal(f.read().startError, 'UPSTREAM_TIMEOUT')
+        assert.ok(limits.slice(1).every((ms) => ms === 5500))
         assert.equal(calls.filter((op) => op === 'join').length, 1)
         assert.equal(calls.filter((op) => op === 'leave').length, 1)
         await f.call('stop')
@@ -199,14 +208,19 @@ test('a timeout or a successful response without an ID stays uncertain on both e
       await f.call('prepare')
       const run = await f.call('start')
       assert.ok(!terminal(run) && run.requested)
-      assert.equal(run.reason, 'NO_MATCH')
+      assert.equal(run.reason, timeout ? 'UPSTREAM_TIMEOUT' : 'NO_MATCH')
       assert.equal(run.startError, timeout ? 'UPSTREAM_TIMEOUT' : 'UNSUPPORTED_LANGUAGE')
       assert.equal(run.startHttp, timeout ? 0 : 200)
-      assert.equal(run.lastHttp, 200)
+      assert.equal(run.lastHttp, timeout ? 0 : 200)
       assert.equal(run.leaveHttp, undefined)
       assert.ok(run.startRequest, 'The snapshot must survive a join timeout')
       assert.doesNotMatch(JSON.stringify(run), /private/i)
       assert.equal(startupStats(run).startReason, timeout ? 'Timed out' : 'Unsupported language.')
+      if (timeout) {
+        await f.alarm()
+        assert.equal(f.read().reason, 'NO_MATCH')
+        assert.equal(f.read().startError, 'UPSTREAM_TIMEOUT')
+      }
     }
   }
 })
