@@ -39,9 +39,13 @@ function fits(rows: Row[], side: Side) {
   return true
 }
 
-export function canAppend(group: Row[], next: Row) {
+export function canAppend(group: Row[], next: Row, links?: ReadonlyMap<string, string | null>) {
   const prev = group.at(-1)
   if (!prev || group.length >= 3 || prev.run !== next.run || prev.segment !== next.segment) return false
+  // A committed join is valid only while the same two turns are adjacent.
+  // null marks a paragraph start. Revisions to either side cannot change it.
+  const predecessor = links?.get(next.id)
+  if (predecessor !== undefined) return predecessor === prev.id
   if (prev.conflict || next.conflict || !prev.original?.final || !prev.translation?.final) return false
   // A late final should not pull a newer, already displayed paragraph back up.
   const at = rowTime(next)
@@ -53,9 +57,13 @@ export function canAppend(group: Row[], next: Row) {
   if (prev.key.slice(0, prev.key.lastIndexOf(',')) !== next.key.slice(0, next.key.lastIndexOf(',')))
     return false
   const text = prev.original.text.trim()
-  // Be conservative with complete statements. A trailing comma is a stronger cue.
-  if (!continuation.test(text) && !(statement.test(text) && text.length <= 24)) return false
-  if (statement.test(text) && continuation.test(next.original?.text.trim() ?? '')) return false
+  // A comma signals a continuation. After a full stop, a partial turn could
+  // still become a question, so give it its own line without waiting for it.
+  if (!continuation.test(text)) {
+    if (!statement.test(text) || text.length > 24) return false
+    if (!next.original?.final || !next.translation?.final || continuation.test(next.original.text.trim()))
+      return false
+  }
   const rows = [...group, next]
   return fits(rows, 'original') && fits(rows, 'translation')
 }

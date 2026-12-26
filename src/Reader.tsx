@@ -59,6 +59,7 @@ const CaptionLine = memo(
   }) {
     const { t } = useTranslation()
     const row = rows[0]
+    const conflict = rows.some((part) => part.conflict)
     const incomplete = ended && (!row.original?.final || !row.translation?.final)
     const source = original && captionText(rows, 'original', translation, ended)
     const target = translation && captionText(rows, 'translation', false, ended)
@@ -69,8 +70,8 @@ const CaptionLine = memo(
         <div>
           {source}
           {target}
-          {(row.conflict || incomplete) && (
-            <small className="warning">{t(row.conflict ? 'Conflicting versions' : 'Incomplete')}</small>
+          {(conflict || incomplete) && (
+            <small className="warning">{t(conflict ? 'Conflicting versions' : 'Incomplete')}</small>
           )}
         </div>
       </article>
@@ -115,6 +116,7 @@ function followParagraphs(view: HTMLElement, lines: HTMLElement, spacer: HTMLEle
 
 export function Reader({
   list,
+  paragraphLinks,
   record,
   original,
   translation,
@@ -125,6 +127,7 @@ export function Reader({
   children,
 }: {
   list: Row[]
+  paragraphLinks: Map<string, string | null>
   record?: Summary
   original: boolean
   translation: boolean
@@ -218,6 +221,12 @@ export function Reader({
     align()
   }, [list, original, translation, columns, size, align, live, gapCount])
   const blocks: React.ReactNode[] = []
+  // Only commit decisions for a rendered frame. Do not mutate shared state
+  // during render, or let an abandoned React render influence later captions.
+  const newLinks: [string, string | null][] = []
+  useLayoutEffect(() => {
+    for (const [id, predecessor] of newLinks) paragraphLinks.set(id, predecessor)
+  })
   let gi = 0
   let group: Row[] = []
   function flush() {
@@ -252,7 +261,14 @@ export function Reader({
   if (visible && record) {
     for (const row of list) {
       gaps(rowTime(row) ?? record.started)
-      if (group.length && (!live || !canAppend(group, row))) flush()
+      if (group.length && (!live || !canAppend(group, row, paragraphLinks))) flush()
+      if (
+        live &&
+        !paragraphLinks.has(row.id) &&
+        ((original && row.original) || (translation && row.translation))
+      ) {
+        newLinks.push([row.id, group.at(-1)?.id ?? null])
+      }
       group.push(row)
     }
     flush()

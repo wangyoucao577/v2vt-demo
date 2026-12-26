@@ -32,7 +32,9 @@ The reader fills the available space before scrolling. At the lower edge it leav
 
 Both live bilingual layouts reserve one line for each language, even when the translation arrives first. Longer text can wrap. Live captions have no timestamp gutter, including while scrolling back. Once stopped, the reader shows individual sentences and their timestamps, as it does in history.
 
-Up to three short turns can share a live paragraph. Both languages use the same boundaries. The reader considers punctuation, length, input identity, language, and the pause between utterances (or their receipt times when offsets are missing). It never waits for a later turn. Questions, breaks, conflicts and unfinished predecessors start separate paragraphs. Each part keeps its own text, order, segment and finality for measurement. Grouping never changes the stored rows.
+Up to three short turns can share a live paragraph. Both languages use the same boundaries. On first display, the reader considers punctuation, length, input identity, language and the pause between utterances (or their receipt times when offsets are missing). After a full stop, a partial turn starts a new paragraph immediately. A trailing comma can still lead into a partial continuation.
+
+The reader remembers each displayed turn's predecessor or paragraph start in memory for the current session. Later punctuation, revisions and delayed translations update the text in place. Long text can wrap, and a conflicting version marks the paragraph. Breaks, segment changes and intervening turns still interrupt a join. Each part keeps its own text, order, segment and finality for measurement. Grouping never changes the stored rows.
 
 Layout and language visibility affect presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
 
