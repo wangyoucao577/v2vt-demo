@@ -28,7 +28,7 @@ The Worker measures Join from dispatch through the response body read. It keeps 
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.
 
-The reader follows new content until a user moves back. At that point it keeps the first visible sentence in place as rows resize. Live captions and history share a browser-local layout preference. If a column would fit fewer than twelve full-width characters at the selected caption size, the reader temporarily stacks the two languages.
+The reader fills the available space before scrolling. At the lower edge it leaves up to a quarter of the viewport for incoming text, limited by the height of the newest paragraph. The next lines consume this space without moving earlier text. The reader follows new content until a user moves back. At that point it keeps the first visible sentence in place as rows resize. Live captions and history share a browser-local layout preference. If a column would fit fewer than twelve full-width characters at the selected caption size, the reader temporarily stacks the two languages.
 
 Both live bilingual layouts reserve one line for each language, even when the translation arrives first. Longer text can wrap. Live captions have no timestamp gutter, including while scrolling back. Once stopped, the reader shows individual sentences and their timestamps, as it does in history.
 

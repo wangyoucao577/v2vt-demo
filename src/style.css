@@ -804,6 +804,11 @@ article .minor {
 .reader[data-live] article {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Measure new text immediately. A lazy placeholder can trigger a premature
+   scroll and then pull the previous line back when the actual height settles. */
+.reader[data-live] article:last-child {
+  content-visibility: visible;
+}
 .reader[data-live] article > div {
   padding-block: var(--live-padding, calc(16px * var(--spacing)));
 }

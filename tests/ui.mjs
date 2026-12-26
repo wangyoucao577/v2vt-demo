@@ -10,7 +10,7 @@ import { checkBilingual, checkDisplay, checkQuietAutoSave, checkSizes, observe }
 import { checkCaptionLayout, checkParagraphs } from './caption-layout.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { chooseLanguage, checkSource, checkTarget } from './selection.mjs'
-import { checkScrolling } from './scrolling.mjs'
+import { checkParagraphScrolling, checkScrolling } from './scrolling.mjs'
 import { checkRecordActions } from './record-actions.mjs'
 import { checkSettings } from './settings.mjs'
 import { checkGapRecovery } from './gap-recovery.mjs'
@@ -417,6 +417,7 @@ try {
   await checkCaptionLayout(browser, url, mockRoute, screenshots)
   await checkParagraphs(browser, url, mockRoute, screenshots)
   await checkScrolling(browser, url, mockRoute, screenshots)
+  await checkParagraphScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSidebar(browser, url, mockRoute)
   await checkVocabulary(browser, url, mockRoute)

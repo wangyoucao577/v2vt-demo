@@ -477,6 +477,10 @@
       {
         "level": "L1",
         "ref": "f19-browser-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f19-stepped-follow-01"
       }
     ]
   },
