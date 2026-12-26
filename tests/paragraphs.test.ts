@@ -63,3 +63,34 @@ test('use the speech pause when audio timings are available', () => {
   b.firstAt = 8000
   assert.ok(canAppend([a], b))
 })
+
+test('a partial turn after a full stop starts a line and cannot move up when completed', () => {
+  const a = row(1, 'All right.')
+  const b = row(2, 'Friday.', '周五发。')
+  assert.ok(!canAppend([a], { ...b, original: undefined }))
+  assert.ok(!canAppend([a], { ...b, translation: undefined }))
+  assert.ok(!canAppend([a], { ...b, translation: { ...b.translation!, final: false } }))
+  assert.ok(canAppend([a], b))
+  assert.ok(!canAppend([a], b, new Map([[b.id, null]])))
+})
+
+test('a displayed continuation stays with its predecessor across revisions, never across other turns', () => {
+  const a = row(1, 'So,')
+  const b = row(3, 'are we ready')
+  const links = new Map([[b.id, a.id]])
+  assert.ok(canAppend([a], { ...b, translation: undefined }))
+  for (const revision of [
+    row(3, 'are we ready?', '准备好了吗？'),
+    row(3, 'are we ready', '准备好了吗？'),
+    row(3, 'a'.repeat(49)),
+    row(3, 'ready', '好'.repeat(37)),
+    { ...b, conflict: true },
+  ]) {
+    assert.ok(!canAppend([a], revision))
+    assert.ok(canAppend([a], revision, links))
+  }
+  assert.ok(!canAppend([], b, links))
+  assert.ok(!canAppend([a, row(2, 'well,')], b, links))
+  assert.ok(!canAppend([a], { ...b, segment: 1 }, links))
+  assert.ok(!canAppend([a], { ...b, run: 'other' }, links))
+})

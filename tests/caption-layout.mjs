@@ -267,3 +267,78 @@ export async function checkParagraphs(browser, url, mockRoute, dir) {
     await page.close()
   }
 }
+
+export async function checkStableParagraphs(browser, url, mockRoute, dir) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    permissions: ['microphone'],
+    serviceWorkers: 'block',
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const send = async (...events) => {
+    await page.evaluate((events) => {
+      for (const event of events) window.sendCaption(...event)
+    }, events)
+    await page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    })
+  }
+  const locate = (id, side) =>
+    page.locator('p[data-row="' + id + '"][data-side="' + side + '"]').evaluate((p) => {
+      const range = new Range()
+      range.setStart(p.firstChild, 0)
+      range.setEnd(p.firstChild, 1)
+      const { x, y } = range.getBoundingClientRect()
+      return { paragraph: p.closest('article').dataset.row, x, y }
+    })
+  try {
+    page.setDefaultTimeout(7500)
+    await page.route('**/*', mockRoute)
+    await page.goto(url)
+    await button('Side by side').click()
+    await button('Start Translation').click()
+    await page.waitForFunction(() => !!window.sendCaption)
+    await send([0, true, 'All right.'], [0, false, '好。'], [1, true, 'Friday'])
+    const friday = await locate(1, 'original')
+    assert.equal(friday.paragraph, '1')
+    await send([1, false, '周五吗？'])
+    assert.deepEqual(await locate(1, 'original'), friday)
+
+    // A known continuation stays inline even if an initially short draft later
+    // becomes a question. Neither language may move into a different block.
+    await send([2, true, 'So,'], [2, false, '那么，'], [3, true, 'ready', false])
+    const ready = await locate(3, 'original')
+    assert.equal(ready.paragraph, '2')
+    await send([3, false, '准备好了', false])
+    const translated = await locate(3, 'translation')
+    await send([3, true, 'ready?'], [3, false, '准备好了吗？'])
+    assert.deepEqual(await locate(3, 'original'), ready)
+    assert.deepEqual(await locate(3, 'translation'), translated)
+    await button('Stacked').click()
+    const original = page.getByLabel('Original', { exact: true })
+    await original.uncheck()
+    assert.equal((await locate(3, 'translation')).paragraph, '2')
+    await send([4, true, 'Well,'], [4, false, '好吧，'], [5, false, '周五'])
+    const single = await locate(5, 'translation')
+    assert.equal(single.paragraph, '4')
+    await send([5, true, 'Friday?'])
+    assert.deepEqual(await locate(5, 'translation'), single)
+    await original.check()
+    await send([6, true, 'Actually,'], [6, false, '其实，'], [7, true, 'a'.repeat(48), false])
+    const draft = await locate(7, 'original')
+    assert.equal(draft.paragraph, '6')
+    await send([7, true, 'a'.repeat(49), false])
+    assert.equal((await locate(7, 'original')).paragraph, '6')
+    await send([7, true, 'a'.repeat(49)], [7, false, '完成。'])
+    await send([7, false, '另一个版本。'])
+    await page.locator('article[data-row="6"] .warning').waitFor()
+    await observe(page, dir, 'F17-stable', { friday, ready, translated, single, draft })
+    await button('Stop Translation').click()
+    await button('Start Translation').waitFor()
+    assert.equal(await page.locator('.reader article time').count(), 8)
+    assert.equal((await locate(3, 'translation')).paragraph, '3')
+    assert.equal(await page.locator('article[data-row="7"] .warning').count(), 1)
+  } finally {
+    await page.close()
+  }
+}

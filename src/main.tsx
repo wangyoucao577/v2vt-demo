@@ -454,6 +454,8 @@ function App() {
     () => (view ? view.rows : sortRows(Array.from(s.rows.values()))),
     [view, s.changes],
   )
+  // Keep live paragraph boundaries while the reader temporarily shows history.
+  const paragraphLinks = useMemo(() => new Map<string, string | null>(), [s.summary?.id])
   const displayOriginal = original
   const open = async (id?: string) => {
     const intent = ++request.current
@@ -666,6 +668,7 @@ function App() {
         <Reader
           key={viewer?.id ? 'review-' + viewer.id : (s.summary?.id ?? 'new')}
           live={live && !view}
+          paragraphLinks={paragraphLinks}
           list={test && !view ? [] : rows}
           original={displayOriginal}
           translation={translation}
