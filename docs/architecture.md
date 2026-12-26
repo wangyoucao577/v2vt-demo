@@ -12,6 +12,8 @@ In GitHub mode the Worker scopes each request ID to the signed numeric GitHub us
 
 The Worker stores the selected engine on the first prepare. Ticket renewals, task reconciliation and shutdown use that stored engine. IndexedDB records retain it for reload and resume, independent of the current browser preference. Records created before engine selection default to V2VT. STT only subscribes to the current publisher. If startup is uncertain, the Worker checks all task states for the run's unique channel and requires an unambiguous match. An empty leave response or a missing task alone cannot confirm shutdown.
 
+V2VT request construction removes the legacy `parameters.cascading_graph` option and omits empty `parameters` and `llm` objects. Other explicit provider options remain in the outbound request and its diagnostic snapshot.
+
 ## Languages and vocabulary
 
 Both engines validate directions against the same versioned catalog. Auto is passed through as a single input, and the STT receiver accepts detected source languages while checking the publisher, audio UID and target. Legacy pair fields in the configuration response remain available for older clients.
