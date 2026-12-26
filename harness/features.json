@@ -357,6 +357,10 @@
       {
         "level": "L1",
         "ref": "f13-v2vt-body-cleanup-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f13-join-timeout-auto-cleanup-01"
       }
     ]
   },

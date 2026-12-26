@@ -192,7 +192,7 @@ export class Session {
       const e = error as { name?: string; message?: string }
       const message = e.message || ''
       const reason =
-        e.name === 'TimeoutError'
+        e.name === 'TimeoutError' || e.name === 'AbortError'
           ? 'UPSTREAM_TIMEOUT'
           : /illegal invocation/i.test(message)
             ? 'BAD_RECEIVER'

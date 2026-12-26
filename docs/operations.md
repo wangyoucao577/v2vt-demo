@@ -42,11 +42,11 @@ Deployment uses the production GitHub Environment secrets `CLOUDFLARE_API_TOKEN`
 
 For the STT option, enable [Real-Time Speech-to-Text](https://docs.agora.io/en/realtime-media/speech-to-text/get-started/quickstart) on the same Agora project. The Worker uses the existing project bindings to issue RTC credentials for the STT 7.x API. The live-service switch applies to both engines. Selectable directions come from the shared catalog. The provider may reject unsupported combinations or Auto. **Check connection** checks the selected engine's list API. It cannot confirm audio delivery or translation quality.
 
-STT incurs [transcription and translation charges](https://docs.agora.io/en/realtime-media/speech-to-text/reference/pricing). The application uses one target and one input language. No cloud caption recording is requested. For a pending stop, use **Check stop** on the original record before starting another session.
+STT incurs [transcription and translation charges](https://docs.agora.io/en/realtime-media/speech-to-text/reference/pricing). The application uses one target and one input language. No cloud caption recording is requested. Failed starts and pending stops are cleaned up automatically in the background.
 
-After a rejected start, check **Diagnostics → Service and timing → Start HTTP** and **Start error**. Adjust the language or vocabulary if indicated, then select **Try again**. An empty lookup (`NO_MATCH`) leaves the start unconfirmed. The original task remains under background supervision. Check it from **History** before accepting the risk of a second charge. Older records may lack the original start response.
+After a rejected start, check **Diagnostics → Service and timing → Start HTTP** and **Start error**. Adjust the language or vocabulary if indicated, then select **Try again**. Join timeouts display **Start timed out. Try again.** and initiate automatic cleanup. An empty lookup (`NO_MATCH`) keeps the original task under background supervision. Older records may lack the original start response.
 
-If a stop is unconfirmed, use **Check stop** before clearing history if you need the local status link. Clearing local records removes that link and leaves the Worker's task recovery and any service charges unchanged.
+Diagnostics retains the actual remote state and stop evidence. Sending leave alone does not confirm termination. Clearing local records leaves the Worker's recovery and any service charges unchanged.
 
 ## Manage GitHub access
 
@@ -54,7 +54,7 @@ If a stop is unconfirmed, use **Check stop** before clearing history if you need
 2. Enter the complete list of GitHub logins, for example `alice,bob`. Omit the leading @. Matching ignores case, surrounding whitespace, duplicates and empty entries. Only full names match. Save and deploy the binding. New members can now sign in with GitHub.
 3. To revoke access, remove the username and deploy the updated list. Remove the binding to return to owner-only access. An empty value has the same effect.
 
-The Worker checks the signed login against the current list on every application request, including assets and heartbeats. A removed member loses access on the next request. A denied heartbeat stops local capture. The remote task stops renewing its lease and the alarm initiates cleanup 60 seconds after the last successful heartbeat. Service delays can extend cleanup and charges. The browser may show an unconfirmed stop after access is revoked.
+The Worker checks the signed login against the current list on every application request, including assets and heartbeats. A removed member loses access on the next request. A denied heartbeat stops local capture. The remote task stops renewing its lease and the alarm initiates cleanup 60 seconds after the last successful heartbeat. Service delays can extend cleanup and charges. Diagnostics retains the last known stop evidence when client access has been revoked.
 
 GitHub supplies the login at sign-in. A rename can go unnoticed for the remainder of a 12-hour session. Remove old logins promptly because another account may acquire a released name. Server tasks are scoped by numeric account ID. Browser history is shared within a browser profile, including after signing out.
 

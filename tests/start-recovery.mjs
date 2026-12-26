@@ -15,15 +15,17 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
     page.locator('.diag').getByText(label, { exact: true }).locator('+ dd').innerText()
   let scenario = 'reject'
   let releaseStop
+  let stopRequested
+  const requested = new Promise((resolve) => {
+    stopRequested = resolve
+  })
   const held = new Promise((resolve) => {
     releaseStop = resolve
   })
   const dialogs = []
-  let accept = false
   page.on('dialog', async (dialog) => {
     dialogs.push(dialog.message())
-    if (accept) await dialog.accept()
-    else await dialog.dismiss()
+    await dialog.dismiss()
   })
   try {
     page.setDefaultTimeout(7500)
@@ -81,6 +83,7 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
       if (!run) return route.fulfill({ status: 404, json: {} })
       if (op === 'start') {
         starts.push(id)
+        if (scenario === 'slow') await new Promise((resolve) => setTimeout(resolve, 9800))
         if (scenario === 'reject')
           Object.assign(run, {
             phase: 'rejected',
@@ -92,8 +95,8 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
         else if (scenario === 'unknown')
           Object.assign(run, {
             phase: 'uncertain',
-            startHttp: 503,
-            startError: 'HTTP_503',
+            startHttp: 0,
+            startError: 'UPSTREAM_TIMEOUT',
             lastHttp: 200,
             reason: 'NO_MATCH',
           })
@@ -103,9 +106,14 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
         stops.push(id)
         if (scenario === 'unknown') {
           run.phase = 'stopping'
+          stopRequested()
           await held
-        } else if (scenario === 'stop-offline') return route.abort()
-        else Object.assign(run, { phase: 'stopped', leaveHttp: 204, proof: 'Status query: STOPPED' })
+        } else if (scenario === 'stop-offline') {
+          scenario = 'run'
+          return route.abort()
+        }
+        Object.assign(run, { phase: 'stopped', leaveHttp: 204, proof: 'Status query: STOPPED' })
+        delete run.reason
       }
       return route.fulfill({ json: run })
     })
@@ -141,36 +149,48 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
     assert.equal(runs.get(starts[1]).source, 'en-US')
     scenario = 'unknown'
     await button('Try again').click()
-    await button('Stopping…').waitFor()
-    assert.equal(
-      await page.locator('footer .device select:disabled').evaluate((el) => getComputedStyle(el).opacity),
-      '0',
-    )
-    await button('Start Translation').waitFor({ timeout: 11000 })
+    await requested
+    await button('Start Translation').waitFor()
     const elapsed = await page.evaluate(() => window.recoveredAfter)
-    assert.ok(elapsed > 0 && elapsed <= 10000, 'Start controls were unavailable for ' + elapsed + ' ms')
+    assert.ok(elapsed > 0 && elapsed < 5000, 'Cleanup must not block retry controls')
+    await alerts.filter({ hasText: 'Start timed out. Try again.' }).waitFor()
+    assert.equal(await button('Check stop').count(), 0)
     assert.equal(starts.length, 3)
     assert.deepEqual(stops, [starts[2]])
     assert.ok(await page.evaluate(() => window.testTracks.every((track) => track.readyState === 'ended')))
     await button('Diagnostics').click()
-    assert.equal(await metric('Start HTTP'), '503')
+    assert.equal(await metric('Start HTTP'), '—')
+    assert.equal(await metric('Start error'), 'UPSTREAM_TIMEOUT')
     assert.equal(await metric('Latest HTTP'), '200')
     assert.equal(await metric('Stop evidence'), 'Unconfirmed')
     await button('Close').click()
-    await button('Try again').click()
-    assert.equal(dialogs.length, 1)
-    assert.match(dialogs[0], /duplicate charges/)
-    assert.equal(starts.length, 3)
     await button('Dismiss').click()
+    await openSettings(page)
+    await button('Agora V2VT').click()
+    await button('Close').click()
+    scenario = 'run'
     await button('Start Translation').click()
-    assert.equal(dialogs.length, 2)
-    assert.equal(await page.evaluate(() => window.testTracks.length), 3)
+    await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
     releaseStop()
+    await waitForStop(page, starts[2])
+    assert.equal(await page.locator('.status').innerText(), 'Listening')
+    assert.equal(runs.get(starts[3]).engine, 'v2vt')
+    assert.equal(new Set(starts).size, 4)
+    assert.equal(dialogs.length, 0)
 
-    // Simulate an older pending record that predates both the flag and join snapshot.
+    // A failed normal stop retries automatically, without a Check stop control.
+    scenario = 'stop-offline'
+    await button('Stop Translation').click()
+    await button('Start Translation').waitFor()
+    await waitForStop(page, starts[3])
+    assert.equal(stops.filter((id) => id === starts[3]).length, 2)
+    assert.equal(await button('Check stop').count(), 0)
+
+    // A legacy pending record is cleaned automatically after reload.
+    runs.get(starts[2]).phase = 'stopping'
     delete runs.get(starts[2]).startHttp
     delete runs.get(starts[2]).startError
-    await page.evaluate(async () => {
+    await page.evaluate(async (id) => {
       const db = await new Promise((resolve, reject) => {
         const req = indexedDB.open('tingyi-checks')
         req.onsuccess = () => resolve(req.result)
@@ -178,10 +198,11 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
       })
       const tx = db.transaction('runs', 'readwrite')
       const store = tx.objectStore('runs')
-      const req = store.get(sessionStorage.getItem('tyLast'))
+      const req = store.get(id)
       req.onsuccess = () => {
         const old = req.result
         delete old.startUnconfirmed
+        old.stop = 'pending'
         store.put(old)
       }
       await new Promise((resolve, reject) => {
@@ -189,36 +210,48 @@ export async function checkStartRecovery(browser, origin, mockRoute) {
         tx.onabort = () => reject(tx.error)
       })
       db.close()
-    })
+      sessionStorage.setItem('tyLast', id)
+    }, starts[2])
     await page.reload()
-    await alerts.filter({ hasText: 'Start unconfirmed' }).waitFor()
+    await waitForStop(page, starts[2])
+    await button('Start Translation').waitFor()
     assert.equal(await page.evaluate(() => window.testTracks.length), 0)
-    await button('Diagnostics').click()
-    assert.equal(await metric('Start HTTP'), '—')
-    assert.equal(await metric('Reason'), 'NO_MATCH')
-    await button('Close').click()
-    await openSettings(page)
-    await button('Agora V2VT').click()
-    await button('Close').click()
-    scenario = 'run'
-    accept = true
+    assert.equal(await button('Check stop').count(), 0)
+    assert.equal(stops.filter((id) => id === starts[2]).length, 2)
+    assert.equal(dialogs.length, 0)
+    assert.ok(!(await page.locator('.workspace').innerText()).includes('unconfirmed'))
+
+    // A successful Join close to ten seconds must not hit the old 9.75-second limit.
+    scenario = 'slow'
+    const before = Date.now()
     await button('Start Translation').click()
-    await page.locator('.status').filter({ hasText: 'Listening' }).waitFor()
-    assert.equal(dialogs.length, 3)
-    assert.equal(runs.get(starts[3]).engine, 'v2vt')
-    assert.equal(new Set(starts).size, 4)
-    assert.equal(starts.length, 4)
-    scenario = 'stop-offline'
+    await page.locator('.status').filter({ hasText: 'Listening' }).waitFor({ timeout: 14000 })
+    assert.ok(Date.now() - before >= 9800)
+    assert.equal(starts.length, 5)
+    assert.equal(dialogs.length, 0)
     await button('Stop Translation').click()
-    await alerts.filter({ hasText: 'Stop unconfirmed' }).waitFor()
-    assert.equal(await button('Try again').count(), 0)
-    scenario = 'stop'
-    await button('Check stop').click()
-    await alerts.filter({ hasText: 'Stop confirmed' }).waitFor()
-    assert.deepEqual(stops, [starts[2], starts[3], starts[3]])
+    await button('Start Translation').waitFor()
+    assert.equal(stops.filter((id) => id === starts[4]).length, 1)
     assert.deepEqual(errors, [])
   } finally {
     releaseStop()
     await page.close()
   }
+}
+
+async function waitForStop(page, id) {
+  await page.waitForFunction(async (id) => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('tingyi-checks')
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    const run = await new Promise((resolve, reject) => {
+      const req = db.transaction('runs').objectStore('runs').get(id)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    db.close()
+    return run?.stop === 'stopped'
+  }, id)
 }

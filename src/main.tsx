@@ -168,7 +168,7 @@ function Nav({
                   {duration(r)} · {r.engine === 'stt' ? 'STT' : 'V2VT'}
                   {r.gaps.length ? ' · ' + t(gapLabel(r.gapKinds?.at(-1))) : ''}
                   {r.stop === 'pending'
-                    ? ' · ' + t('Check stop')
+                    ? ' · ' + t('Stopping in background')
                     : !r.ended
                       ? ' · ' + t(r.interrupted ? 'Interrupted' : 'In progress')
                       : ''}
@@ -623,7 +623,7 @@ function App() {
                 <h1>{t('Local microphone test')}</h1>
                 <Meter big />
                 <p>{t('Speak to check the meter. No audio leaves this device.')}</p>
-                {available && !s.interrupted && !s.pendingStop && (
+                {available && !s.interrupted && (
                   <button
                     className="link"
                     onClick={async () => {
@@ -691,10 +691,6 @@ function App() {
                 </button>
                 <IconButton title="Dismiss" icon={<X />} action={() => s.dismissStartIssue()} />
               </div>
-            ) : s.pendingStop ? (
-              <button disabled={locked} onClick={() => void s.retryStop()}>
-                {t('Check stop')}
-              </button>
             ) : s.active && s.input.track && !s.connectionWarning ? (
               <button disabled={s.switching} onClick={() => void s.change(s.device)}>
                 {t('Restart input')}
@@ -756,18 +752,7 @@ function App() {
                     {t('Resume translation')}
                   </button>
                 )}
-                {viewer.stop === 'pending' && (
-                  <button
-                    onClick={async () => {
-                      await s.restoreView(viewer.id)
-                      await open()
-                      await s.retryStop()
-                    }}
-                  >
-                    {t('Check stop')}
-                  </button>
-                )}
-                {!recordCanResume && viewer.stop !== 'pending' && (
+                {!recordCanResume && (
                   <button onClick={() => void open()}>
                     <ArrowLeft />
                     {t('Back')}
@@ -785,16 +770,6 @@ function App() {
                   <Mic />
                   {t('Resume translation')}
                 </button>
-              </>
-            ) : s.pendingStart ? (
-              <>
-                <button disabled={s.busy} onClick={() => void s.retryStop()}>{t('Check stop')}</button>
-                {startButton}
-              </>
-            ) : s.pendingStop ? (
-              <>
-                <button onClick={() => s.clear()}>{t('New translation')}</button>
-                <button onClick={() => void s.retryStop()}>{t('Check stop')}</button>
               </>
             ) : (
               startButton
@@ -963,7 +938,7 @@ function App() {
                           <div className="group">
                             <button
                               onClick={signOut}
-                              disabled={signingOut || locked || historyDisabled || s.pendingStop}
+                              disabled={signingOut || locked || historyDisabled}
                             >
                               {t('Sign out')}
                             </button>
