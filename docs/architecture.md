@@ -22,6 +22,8 @@ Personal vocabulary uses an account-specific key in a separate IndexedDB databas
 
 Before an outbound start, the provider adapter captures the serialized JSON it is about to send with credential fields masked, plus the exact Join API URL. Task metadata and local history retain this snapshot for Diagnostics, including on a failed start. Keys, tokens, secrets, passwords, certificates and authorization fields are masked recursively. Identifiers, vocabulary, prompts, model names and other settings remain intact. The authenticated panel can copy the body and URL separately. Default diagnostic reports exclude both. Existing snapshots cannot recover values masked by an earlier version.
 
+The Worker measures Join from dispatch through the response body read. It keeps the HTTP status, elapsed milliseconds, provider request ID and credential-masked response in a separate snapshot. A request ID header takes precedence over an explicit request ID in the payload. The panel displays JSON or plain text, distinguishes missing and empty bodies, and preserves the snapshot across reloads with the corresponding run. Lookup, heartbeat and leave operations cannot overwrite it. The default report excludes it.
+
 ## Captions and storage
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.

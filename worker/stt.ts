@@ -4,6 +4,7 @@ import type { Operation, ProviderResult } from './provider.ts'
 import { joinBody } from './stt-body.ts'
 import { explicitRejection, providerCode } from '../src/startup.ts'
 import { redactRequest, type CaptureRequest } from '../src/request-body.ts'
+import { fetchProvider } from './join-response.ts'
 
 const states = ['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'RECOVERING', 'FAILED']
 const identifier = (id: unknown): id is string =>
@@ -24,18 +25,15 @@ export async function sttRequest(
     const encoded = body ? JSON.stringify(body) : undefined
     if (path === '/join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)), base + path)
     const signal = AbortSignal.timeout(path === '/join' ? 10000 : 5500)
-    const response = await fetch(base + path, {
+    const init = {
       method,
-      redirect: 'manual',
+      redirect: 'manual' as const,
       signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'agora token="' + token + '"' },
       body: encoded,
-    })
+    }
+    const { response, payload } = await fetchProvider(base + path, init, path === '/join' ? r : undefined)
     const http = response.status
-    const payload = await response.json().catch(() => {
-      if (signal.aborted) throw signal.reason
-      return null
-    })
     const data = response.ok ? (payload as Body | null) : null
     return { http, data, reason: response.ok ? undefined : providerCode(payload, http) }
   }

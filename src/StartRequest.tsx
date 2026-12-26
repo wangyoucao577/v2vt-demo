@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { CopyButton } from './BasicInfo.tsx'
+import type { JoinResponse } from './contract.ts'
 
 function RequestCode({
   label,
@@ -52,6 +53,60 @@ export function StartRequest({ body, url, engine }: { body: string; url: string;
           'Only credential fields such as keys and tokens are redacted. This snapshot and URL are excluded from the diagnostic report.',
         )}
       </p>
+    </section>
+  )
+}
+
+export function JoinResponsePanel({ response }: { response?: JoinResponse }) {
+  const { t } = useTranslation()
+  const id = response?.requestId ?? ''
+  return (
+    <section className="join-response">
+      <h3>{t('Join API Response')}</h3>
+      {!response ? (
+        <p>{t('No Join response captured for this session.')}</p>
+      ) : (
+        <>
+          <dl>
+            <div>
+              <dt>{t('HTTP status')}</dt>
+              <dd>{response.http ?? '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('Join duration')}</dt>
+              <dd>{response.elapsedMs} ms</dd>
+            </div>
+            <div>
+              <dt>{t('Request ID')}</dt>
+              <dd>
+                <span>{id || '—'}</span>
+                {id && <CopyButton text={id} name={t('Copy request ID')} />}
+              </dd>
+            </div>
+          </dl>
+          {response.body ? (
+            <RequestCode
+              label={t('Response body')}
+              value={response.body}
+              copyName={t('Copy response body')}
+              className="response-body"
+            />
+          ) : (
+            <p>
+              {t(
+                !response.http
+                  ? 'No HTTP response received.'
+                  : response.body === ''
+                    ? 'The response body was empty.'
+                    : 'Could not read the response body.',
+              )}
+            </p>
+          )}
+          <p className="sub">
+            {t('Credential values are masked. This response is excluded from the diagnostic report.')}
+          </p>
+        </>
+      )}
     </section>
   )
 }

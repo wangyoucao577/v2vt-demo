@@ -4,6 +4,7 @@ import { profile } from './profile.ts'
 import type { Run } from './lifecycle.ts'
 import { explicitRejection, providerCode } from '../src/startup.ts'
 import { redactRequest, type CaptureRequest } from '../src/request-body.ts'
+import { fetchProvider } from './join-response.ts'
 
 export type ProviderResult = {
   http: number
@@ -81,18 +82,16 @@ export async function request(
   const encoded = body ? JSON.stringify(body) : undefined
   if (op === 'join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)), base + path)
   const signal = AbortSignal.timeout(op === 'join' ? 10000 : 5500)
-  const response = await fetch(base + path, {
+  const init = {
     method: body ? 'POST' : 'GET',
-    redirect: 'manual',
+    redirect: 'manual' as const,
     headers: { 'Content-Type': 'application/json', Authorization: 'agora token="' + token + '"' },
     body: encoded,
     signal,
-  })
+  }
+  const { response, payload: rawPayload } = await fetchProvider(base + path, init, op === 'join' ? r : undefined)
   const http = response.status
-  const payload = (await response.json().catch(() => {
-    if (signal.aborted) throw signal.reason
-    return {}
-  })) as Record<string, unknown>
+  const payload = (rawPayload ?? {}) as Record<string, unknown>
   if (!response.ok) {
     const reason = providerCode(payload, http)
     return {

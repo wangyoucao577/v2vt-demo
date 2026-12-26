@@ -1,4 +1,4 @@
-import type { Engine } from './contract.ts'
+import type { Engine, JoinResponse } from './contract.ts'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { protectStorage, type Row } from './core.ts'
 import type { Timeline } from './connections.ts'
@@ -22,6 +22,7 @@ export type Summary = Timeline & {
   startUnconfirmed?: boolean
   startRequest?: string
   startUrl?: string
+  joinResponse?: JoinResponse
 }
 interface Records extends DBSchema {
   runs: { key: string; value: Summary }

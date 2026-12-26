@@ -47,6 +47,7 @@ export class Session {
   sdkCheck = ''
   startRequest = ''
   startUrl = ''
+  joinResponse?: Run['joinResponse']
   phase = 'Ready'
   error = ''
   startIssue = ''
@@ -167,6 +168,7 @@ export class Session {
     this.checked = this.sdkCheck = this.error = this.note = ''
     this.startRequest = ''
     this.startUrl = ''
+    this.joinResponse = undefined
     this.startIssue = ''
     this.metrics = {}
     this.firstNoCaptions = undefined
@@ -305,6 +307,7 @@ export class Session {
     this.startIssue = this.error = this.note = ''
     this.startRequest = ''
     this.startUrl = ''
+    this.joinResponse = undefined
     this.store = new Queue()
     this.agent = undefined
     sessionStorage.removeItem('tyLast')
@@ -369,6 +372,7 @@ export class Session {
     this.summary = run
     this.startRequest = run.startRequest ?? ''
     this.startUrl = run.startUrl ?? ''
+    this.joinResponse = run.joinResponse
     if (!run.ended || run.interrupted || run.stop === 'pending') {
       this.engine = run.engine ?? 'v2vt'
       this.source = run.source
@@ -584,6 +588,10 @@ export class Session {
   }
   private updateRemote(r: Run) {
     this.agent = r
+    if (r.joinResponse) {
+      this.joinResponse = r.joinResponse
+      if (this.summary) this.summary.joinResponse = r.joinResponse
+    }
     if (r.startRequest) {
       this.startRequest = r.startRequest
       this.startUrl = r.startUrl ?? ''
@@ -721,6 +729,7 @@ export class Session {
     this.agent = undefined
     this.startRequest = ''
     this.startUrl = ''
+    this.joinResponse = undefined
     this.lastSound = this.loudSince = 0
     this.connectionWarning = ''
     this.heartbeatAt = 0
@@ -808,6 +817,9 @@ export class Session {
             record.segment = (record.segment ?? 0) + 1
             record.epoch = 1
             record.createdRemote = false
+            delete record.startRequest
+            delete record.startUrl
+            delete record.joinResponse
           }
           record.runId = runId
           delete record.startUnconfirmed
@@ -1075,6 +1087,11 @@ export class Session {
       const { run } = await readRun(record.id)
       if (!run || (run.runId ?? run.id) !== id || (run.epoch ?? 1) !== epoch) return
       run.stop = terminal(r) ? r.phase : 'pending'
+      if (r.joinResponse) run.joinResponse = r.joinResponse
+      if (r.startRequest) {
+        run.startRequest = r.startRequest
+        run.startUrl = r.startUrl
+      }
       if (terminal(r)) {
         delete run.startUnconfirmed
         run.interrupted = false

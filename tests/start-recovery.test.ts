@@ -44,14 +44,19 @@ function fixture(engine: 'v2vt' | 'stt') {
 }
 
 for (const engine of ['stt', 'v2vt'] as const) {
-  test(engine + ' explicit refusal is terminal, idempotent and retains only a safe start code', async (t) => {
+  test(engine + ' explicit refusal keeps provider text only in its credential-masked response', async (t) => {
     const f = fixture(engine)
     const calls: string[] = []
     t.mock.method(globalThis, 'fetch', async (url: string) => {
       calls.push(new URL(url).pathname.split('/').pop()!)
       return Response.json(
-        { code: 'INVALID_ARGUMENT', message: 'private input', reason: 'PrivateWord' },
-        { status: 400 },
+        {
+          code: 'INVALID_ARGUMENT',
+          message: 'private input',
+          reason: 'PrivateWord',
+          token: 'fixture-secret',
+        },
+        { status: 400, headers: { 'X-Request-ID': 'fixture-id' } },
       )
     })
     await f.call('prepare')
@@ -66,12 +71,18 @@ for (const engine of ['stt', 'v2vt'] as const) {
     assert.equal(JSON.parse(snapshot).name, run.name)
     assert.ok(run.startUrl?.endsWith('/join'))
     assert.match(startFailure(run, false), /HTTP 400.*specific source language/)
-    assert.doesNotMatch(JSON.stringify(run), /private/i)
+    const { joinResponse, ...metadata } = run
+    assert.doesNotMatch(JSON.stringify(metadata), /private/i)
+    assert.equal(joinResponse?.http, 400)
+    assert.equal(joinResponse?.requestId, 'fixture-id')
+    assert.equal(JSON.parse(joinResponse!.body!).message, 'private input')
+    assert.doesNotMatch(JSON.stringify(run), /fixture-secret/)
     assert.equal((await f.call('start')).phase, 'rejected')
     const stop = await f.call('stop')
     assert.equal(stop.leaveHttp, undefined)
     assert.equal(stop.startRequest, snapshot)
     assert.equal(stop.startUrl, run.startUrl)
+    assert.deepEqual(stop.joinResponse, joinResponse)
     assert.deepEqual(calls, ['join'])
   })
   for (const bodyTimeout of [false, true]) {
@@ -100,7 +111,7 @@ for (const engine of ['stt', 'v2vt'] as const) {
           if (op === 'join') {
             if (!bodyTimeout) throw new DOMException('Fixture', 'TimeoutError')
             const response = Response.json({})
-            t.mock.method(response, 'json', async () => {
+            t.mock.method(response, 'text', async () => {
               signals.get(init.signal!)!.abort(new DOMException('Fixture', 'TimeoutError'))
               throw new DOMException('Fixture', 'AbortError')
             })
@@ -121,6 +132,9 @@ for (const engine of ['stt', 'v2vt'] as const) {
         assert.equal(limits[0], 10000)
         assert.equal(result.startError, 'UPSTREAM_TIMEOUT')
         assert.equal(result.startHttp, 0)
+        assert.equal(result.joinResponse?.http, bodyTimeout ? 200 : undefined)
+        assert.equal(result.joinResponse?.body, undefined)
+        assert.ok(result.joinResponse && result.joinResponse.elapsedMs >= 0)
         assert.equal(result.phase, 'uncertain')
         assert.equal(result.proof, undefined)
         assert.deepEqual(calls, ['join'], 'No cleanup request may delay the timeout response')
@@ -214,7 +228,10 @@ test('a timeout or a successful response without an ID stays uncertain on both e
       assert.equal(run.lastHttp, timeout ? 0 : 200)
       assert.equal(run.leaveHttp, undefined)
       assert.ok(run.startRequest, 'The snapshot must survive a join timeout')
-      assert.doesNotMatch(JSON.stringify(run), /private/i)
+      const { joinResponse, ...metadata } = run
+      assert.doesNotMatch(JSON.stringify(metadata), /private/i)
+      if (timeout) assert.equal(joinResponse?.body, undefined)
+      else assert.equal(JSON.parse(joinResponse!.body!).error.message, 'private input')
       assert.equal(startupStats(run).startReason, timeout ? 'Timed out' : 'Unsupported language.')
       if (timeout) {
         await f.alarm()
@@ -224,6 +241,56 @@ test('a timeout or a successful response without an ID stays uncertain on both e
     }
   }
 })
+
+for (const engine of ['stt', 'v2vt'] as const) {
+  test(
+    engine + ' preserves Join 500 separately from successful cleanup and later status calls',
+    async (t) => {
+      const f = fixture(engine)
+      const error = {
+        code: 50001,
+        message: 'Invalid input language: auto',
+        request_id: 'fallback-id',
+        details: [
+          { source: 'auto', channel: 'example-channel', apiKey: 'fixture-key', client_secret: 'fake-value' },
+        ],
+      }
+      let joins = 0
+      t.mock.method(globalThis, 'fetch', async (url: string) => {
+        const op = new URL(url).pathname.split('/').pop()
+        if (op === 'join') {
+          joins++
+          return Response.json(error, {
+            status: 500,
+            headers: {
+              'X-Agora-Request-ID': 'provider-id',
+              'Set-Cookie': 'fixture-cookie',
+            },
+          })
+        }
+        return Response.json({ data: { list: [] } }, { headers: { 'X-Request-ID': 'lookup-id' } })
+      })
+      await f.call('prepare')
+      const run = await f.call('start')
+      const snapshot = run.joinResponse!
+      assert.equal(run.lastHttp, 200)
+      assert.equal(run.reason, 'NO_MATCH')
+      assert.equal(snapshot.http, 500)
+      assert.equal(snapshot.requestId, 'provider-id')
+      assert.ok(Number.isFinite(snapshot.elapsedMs) && snapshot.elapsedMs >= 0)
+      assert.deepEqual(JSON.parse(snapshot.body!), {
+        ...error,
+        details: [{ ...error.details[0], apiKey: '[REDACTED]', client_secret: '[REDACTED]' }],
+      })
+      for (const op of ['start', 'stop', 'status'])
+        assert.deepEqual((await f.call(op)).joinResponse, snapshot)
+      await f.alarm()
+      assert.equal(joins, 1)
+      assert.deepEqual(f.read().joinResponse, snapshot)
+      assert.doesNotMatch(JSON.stringify(f.read()), /fixture-(key|cookie)|fake-value/)
+    },
+  )
+}
 
 test('HTTP gateway timeouts retain an explicit timeout diagnosis while cleanup remains pending', async (t) => {
   let http = 408
@@ -242,4 +309,43 @@ test('HTTP gateway timeouts retain an explicit timeout diagnosis while cleanup r
       assert.ok(r.requested)
     }
   }
+})
+
+test('Join capture distinguishes empty and non-JSON errors and uses a provider ID from the body', async (t) => {
+  let body = ''
+  let clock = 13
+  t.mock.method(performance, 'now', () => clock)
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/join')) {
+      clock += 135
+      return new Response(body, { status: 500 })
+    }
+    clock += 700
+    return Response.json({ data: { list: [] } })
+  })
+  const capture = async (text: string) => {
+    body = text
+    const f = fixture('stt')
+    await f.call('prepare')
+    return (await f.call('start')).joinResponse!
+  }
+  const empty = await capture('')
+  assert.equal(empty.http, 500)
+  assert.equal(empty.body, '')
+  assert.equal(empty.requestId, undefined)
+  assert.equal(empty.elapsedMs, 135)
+  const plain = await capture('Upstream failed\nAuthorization: Bearer fixture-auth\napi_key=fixture-key')
+  assert.match(plain.body!, /^Upstream failed\n/)
+  assert.doesNotMatch(plain.body!, /fixture-auth|fixture-key/)
+  assert.equal(plain.elapsedMs, 135)
+  const json = await capture(
+    JSON.stringify({
+      meta: { request_id: 'provider-trace-123' },
+      message: 'Invalid input token="fixture-token"',
+      data: { key: 'fixture-key', identity: 'ordinary value' },
+    }),
+  )
+  assert.equal(json.requestId, 'provider-trace-123')
+  assert.doesNotMatch(json.body!, /fixture-token|fixture-key/)
+  assert.equal(JSON.parse(json.body!).data.identity, 'ordinary value')
 })

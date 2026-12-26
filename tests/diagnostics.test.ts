@@ -8,6 +8,7 @@ test('diagnostic export drops opaque text even inside known fields', () => {
   const input = {
     startRequest: 'private-request-body',
     startUrl: 'https://example.invalid/private-join',
+    joinResponse: { http: 500, requestId: 'private-request-id', elapsedMs: 12, body: 'private-raw-response' },
     phase: 'private-phase',
     config: { appId: 'private-app', vocabularyScope: 'private-scope' },
     vocabulary: { keywords: ['private-keyword'], context: 'private-context' },

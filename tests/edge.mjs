@@ -172,7 +172,9 @@ async function githubChecks(mf, options, base, build, accessJwt) {
       if (req.url === endpoint + '/join' && req.method === 'POST') {
         joins++
         sttBody = await req.json()
-        return LocalResponse.json({ agent_id: 'stt-test', status: 'RUNNING' })
+        return LocalResponse.json({ agent_id: 'stt-test', status: 'RUNNING', pubBotToken: 'fixture-echo' }, {
+          headers: { 'X-Request-ID': 'fixture-request' },
+        })
       }
       if (req.url === endpoint + '/agents/stt-test/leave' && req.method === 'POST') {
         leaves++
@@ -359,6 +361,10 @@ async function githubChecks(mf, options, base, build, accessJwt) {
   assert.equal(joins, 1)
   assert.deepEqual(sttBody.keywords, keywords)
   const stored = await (await control('status', command)).json()
+  assert.equal(stored.joinResponse.http, 200)
+  assert.equal(stored.joinResponse.requestId, 'fixture-request')
+  assert.equal(JSON.parse(stored.joinResponse.body).pubBotToken, '[REDACTED]')
+  assert.ok(!JSON.stringify(stored).includes('fixture-echo'))
   const { startRequest, startUrl, ...metadata } = stored
   assert.ok(!JSON.stringify(metadata).includes('测试词组') && !('vocabulary' in metadata))
   const captured = JSON.parse(startRequest)

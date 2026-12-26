@@ -1,4 +1,4 @@
-import type { Engine } from '../src/contract.ts'
+import type { Engine, JoinResponse } from '../src/contract.ts'
 export type Phase =
   'prepared' | 'submitting' | 'uncertain' | 'running' | 'stopping' | 'stopped' | 'rejected' | 'cancelled'
 export type Run = {
@@ -24,6 +24,7 @@ export type Run = {
   startError?: string
   startRequest?: string
   startUrl?: string
+  joinResponse?: JoinResponse
   started?: number
   requested?: number
   stopped?: number
