@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
 import { checkBilingual, checkDisplay, checkQuietAutoSave, checkSizes, observe } from './captions.mjs'
-import { checkCaptionLayout, checkParagraphs, checkStableParagraphs } from './caption-layout.mjs'
+import { checkCaptionLayout, checkParagraphs, checkStableParagraphs, checkGroupingChoices } from './caption-layout.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { chooseLanguage, checkSource, checkTarget } from './selection.mjs'
 import { checkParagraphScrolling, checkScrolling } from './scrolling.mjs'
@@ -417,6 +417,7 @@ try {
   await checkCaptionLayout(browser, url, mockRoute, screenshots)
   await checkParagraphs(browser, url, mockRoute, screenshots)
   await checkStableParagraphs(browser, url, mockRoute, screenshots)
+  await checkGroupingChoices(browser, url, mockRoute, screenshots)
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkParagraphScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)

@@ -94,3 +94,57 @@ test('a displayed continuation stays with its predecessor across revisions, neve
   assert.ok(!canAppend([a], { ...b, segment: 1 }, links))
   assert.ok(!canAppend([a], { ...b, run: 'other' }, links))
 })
+
+const columns = { original: 26, translation: 24 }
+test('paragraph mode reads leading spaces without changing either language or capping the turn count', () => {
+  const rows = [
+    row(1, 'Our group has been studying the forest for several years.', '我们已经在这里研究多年。'),
+    row(2, ' In the spring, we noticed something unexpected in the nearby garden,', ' 春天，我们发现'),
+    row(3, ' and decided to follow', ' 原来花园里的昆虫'),
+    row(4, ' the insects', ' 会从这里'),
+    row(5, ' all the way home.', ' 一路飞回家。'),
+  ]
+  const saved = structuredClone(rows)
+  for (let i = 1; i < rows.length; i++) assert.ok(canAppend(rows.slice(0, i), rows[i], undefined, columns))
+  assert.deepEqual(rows, saved)
+  assert.ok(!canAppend([rows[0]], rows[1]))
+  assert.ok(!canAppend([rows[0]], row(2, 'In spring.'), undefined, columns))
+  assert.ok(canAppend([row(1, 'We need')], row(2, 'more time.'), undefined, columns))
+  assert.ok(canAppend([row(1, '好。')], row(2, '  接下来，'), undefined, columns))
+  assert.ok(canAppend([rows[0]], { ...rows[1], translation: undefined }, undefined, columns))
+  assert.ok(canAppend([rows[0]], { ...rows[1], original: undefined }, undefined, columns))
+  assert.equal(separator('End.', '  Two spaces'), '')
+  assert.equal(separator('End. ', ' Next'), '')
+})
+
+test('paragraph signals yield to explicit breaks, pauses, changes of input and dialogue', () => {
+  const a = row(1, 'Our plans changed.')
+  const b = row(2, ' We left.')
+  for (const next of [
+    row(2, ' Still here?'),
+    row(2, '\n We left.'),
+    row(2, ' We left.', '译文\n换行'),
+    { ...b, key: '["user","other",2]' },
+    { ...b, segment: 1 },
+    { ...b, conflict: true },
+    { ...b, original: { ...b.original!, language: 'de-DE' } },
+    { ...b, firstAt: 9000 },
+  ])
+    assert.ok(!canAppend([a], next, undefined, columns))
+  assert.ok(!canAppend([row(1, 'Ready?')], row(2, ' Yes.'), undefined, columns))
+  assert.ok(!canAppend([{ ...a, original: { ...a.original!, final: false } }], b, undefined, columns))
+  const longSpeech = { ...a, firstAt: 0, original: { ...a.original!, received: 10000 } }
+  assert.ok(canAppend([longSpeech], { ...b, firstAt: 10300 }, undefined, columns))
+  const timed = { ...a, original: { ...a.original!, start: 0, duration: 800 } }
+  assert.ok(!canAppend([timed], { ...b, original: { ...b.original!, start: 4000 } }, undefined, columns))
+})
+
+test('the reading width guides the next sentence boundary but never moves an existing join', () => {
+  const a = row(1, 'a'.repeat(140) + '.')
+  const b = row(2, ' Next.')
+  assert.ok(canAppend([a], b, undefined, { original: 56, translation: 40 }))
+  assert.ok(!canAppend([a], b, undefined, { original: 16, translation: 14 }))
+  assert.ok(canAppend([a], b, new Map([[b.id, a.id]]), { original: 16, translation: 14 }))
+  assert.ok(!canAppend([a], b, new Map([[b.id, null]]), { original: 56, translation: 40 }))
+  assert.ok(canAppend([row(1, 'a'.repeat(90))], b, undefined, { original: 12, translation: 12 }))
+})

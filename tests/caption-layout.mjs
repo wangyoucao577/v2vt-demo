@@ -73,8 +73,8 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     await page.waitForFunction(() => typeof window.sendCaption === 'function')
     await page.evaluate(() => {
       for (let i = 0; i < 48; i++) {
-        window.sendCaption(i, true, 'Question ' + (i + 1))
-        window.sendCaption(i, false, '问题 ' + (i + 1))
+        window.sendCaption(i, true, 'Question ' + (i + 1) + '?')
+        window.sendCaption(i, false, '问题 ' + (i + 1) + '？')
       }
     })
     await page.locator('.reader article').nth(47).waitFor()
@@ -199,6 +199,7 @@ export async function checkParagraphs(browser, url, mockRoute, dir) {
     await page.goto(url)
     await button('Start Translation').click()
     await page.waitForFunction(() => !!window.sendCaption)
+    await page.getByLabel('Live caption grouping').selectOption('short')
     const pairs = [
       ['Actually,', '其实，'],
       ['we need more time.', '我们需要更多时间。'],
@@ -338,6 +339,98 @@ export async function checkStableParagraphs(browser, url, mockRoute, dir) {
     assert.equal(await page.locator('.reader article time').count(), 8)
     assert.equal((await locate(3, 'translation')).paragraph, '3')
     assert.equal(await page.locator('article[data-row="7"] .warning').count(), 1)
+  } finally {
+    await page.close()
+  }
+}
+
+export async function checkGroupingChoices(browser, url, mockRoute, dir) {
+  const page = await browser.newPage({
+    permissions: ['microphone'],
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const control = page.locator('.grouping select')
+  const lines = page.locator('.reader article')
+  const pairs = [
+    [
+      'The crew finished loading the equipment before the afternoon train.',
+      '队员们赶在午班列车前装完了设备。',
+    ],
+    [' By noon,', ' 到中午，'],
+    [' we had packed', ' 我们已经打包好'],
+    ['  the last box.', '  最后一箱。'],
+  ]
+  const send = async (...events) => {
+    await page.evaluate((events) => {
+      for (const event of events) window.sendCaption(...event)
+    }, events)
+    await page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    })
+  }
+  const verify = async (mode, groups) => {
+    await control.selectOption(mode)
+    const result = await lines.evaluateAll((items) =>
+      items.map((el) => [...el.querySelectorAll('p[data-side=original]')].map((p) => Number(p.dataset.row))),
+    )
+    assert.deepEqual(result, groups)
+    assert.equal(await lines.locator('time').count(), 0)
+    for (const [i, side] of ['original', 'translation'].entries()) {
+      assert.deepEqual(
+        await lines.locator('p[data-side=' + side + ']').allTextContents(),
+        pairs.map((p) => p[i]),
+      )
+    }
+    await observe(page, dir, 'F17-grouping-' + mode, { mode, result })
+  }
+  const calls = []
+  page.on('request', (req) => {
+    if (req.url().endsWith('/api/start')) calls.push('start')
+  })
+  try {
+    page.setDefaultTimeout(8000)
+    await page.route('**/*', mockRoute)
+    await page.goto(url)
+    assert.equal(await control.inputValue(), 'paragraphs')
+    await button('Side by side').click()
+    await button('Start Translation').click()
+    await page.waitForFunction(() => !!window.sendCaption)
+    await send([0, true, pairs[0][0]], [0, false, pairs[0][1]], [1, true, ' By', false])
+    assert.equal(await lines.count(), 1)
+    assert.equal(await lines.locator('p[data-final=false]').textContent(), ' By')
+    for (let i = 1; i < pairs.length; i++) await send([i, true, pairs[i][0]], [i, false, pairs[i][1]])
+    await verify('paragraphs', [[0, 1, 2, 3]])
+    assert.equal(await lines.locator('.minor').textContent(), pairs.map((pair) => pair[0]).join(''))
+    assert.equal(await lines.locator('.translation').textContent(), pairs.map((pair) => pair[1]).join(''))
+    await verify('short', [[0], [1, 2], [3]])
+    await verify('sentences', [[0], [1], [2], [3]])
+    await button('Stacked').click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await control.isVisible())
+    await verify('paragraphs', [[0, 1, 2, 3]])
+    await changeLanguage(page, 'zh-CN')
+    assert.deepEqual(await control.locator('option').allTextContents(), ['自然段', '短句聚合', '逐句'])
+    await verify('sentences', [[0], [1], [2], [3]])
+    await send([4, true, ' First', false])
+    assert.equal(await lines.count(), 5)
+    await send([4, true, ' First draft.', true], [4, false, ' 初稿。'], [4, true, ' First draft.', true])
+    assert.equal(await lines.count(), 5)
+    assert.equal(await lines.last().locator('p[data-final=true]').count(), 2)
+    assert.deepEqual(calls, ['start'])
+    await button('结束同传').click()
+    await button('开始同传').waitFor()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.reload()
+    assert.equal(await control.inputValue(), 'sentences')
+    await page.locator('.record').click()
+    await page.locator('.history-top').waitFor()
+    assert.equal(await lines.locator('time').count(), 5)
+    const saved = await lines.evaluateAll((rows) =>
+      rows.map((el) => [...el.querySelectorAll('p')].map((p) => p.textContent)),
+    )
+    assert.deepEqual(saved, [...pairs, [' First draft.', ' 初稿。']])
   } finally {
     await page.close()
   }

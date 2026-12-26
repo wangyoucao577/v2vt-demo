@@ -445,6 +445,10 @@
       {
         "level": "L1",
         "ref": "f17-stable-paragraphs-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f17-natural-01"
       }
     ]
   },
