@@ -17,7 +17,7 @@ async function measure(page, live) {
     const controls = []
     const problems = []
     const selector =
-      'header, .toolbar, .toolbar-diagnostics, .lang, .toggle, .size, footer, .status, .actions button, .empty h1, .empty button'
+      'header, .toolbar, .toolbar-diagnostics, .lang, .toggle, .caption-layout, .caption-layout button, .size, footer, .status, .actions button, .empty h1, .empty button'
     for (const el of document.querySelectorAll(selector)) {
       const { x, y, width, height, right, bottom } = el.getBoundingClientRect()
       if (!width) continue

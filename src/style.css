@@ -438,6 +438,15 @@ header {
   text-overflow: ellipsis;
   min-width: 0;
 }
+@container (max-width: 70rem) {
+  .direction .lang span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+}
 .language-picker {
   width: min(440px, calc(100vw - 32px));
   border: none;
@@ -579,6 +588,68 @@ header {
 .toggle :checked + span:before {
   transform: translateX(14px);
 }
+.caption-layout {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  gap: 2px;
+  background: #e9edf1;
+  border: 1px solid #d4dce3;
+  border-radius: 11px;
+}
+.caption-layout button {
+  min-width: 38px;
+  min-height: 36px;
+  gap: 6px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--sub);
+  border-radius: 7px;
+}
+.caption-layout svg {
+  width: 17px;
+  height: 17px;
+}
+.display .caption-layout button[aria-pressed=true] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 3px #1727371a;
+}
+/* Keep room for fixed-size controls as interface text scales. English labels need more space. */
+@container (max-width: calc(384px + 48rem)) {
+  .caption-layout:lang(en) span {
+    display: none;
+  }
+}
+@container (max-width: calc(352px + 40rem)) {
+  .caption-layout span {
+    display: none;
+  }
+}
+@media (min-width: 720px) and (min-height: 521px) {
+  @container (max-width: calc(650px + 42rem)) {
+    .toolbar {
+      --edge: 24px;
+    }
+    .display {
+      gap: 14px;
+    }
+    .direction {
+      gap: 10px;
+    }
+  }
+  @container (max-width: 62rem) {
+    .size:before {
+      display: none;
+    }
+    .direction .lang {
+      gap: 6px;
+      font-size: 0.9375rem;
+    }
+  }
+}
 .size {
   color: var(--sub);
   font-size: 1.25rem;
@@ -616,6 +687,8 @@ header {
 .reader {
   height: 100%;
   overflow: auto;
+  /* A scroll bar appearing during reflow must not change which layout fits. */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   overflow-anchor: none;
   scrollbar-width: thin;
@@ -672,6 +745,10 @@ h1 {
 .reader {
   --size: 26px;
   --secondary: 19px;
+  --time-width: 100px;
+  --time-gap: 10px;
+  --column-gap: 24px;
+  --leading: 1.56;
   /* Fit more lines at the new compact settings without changing the existing four sizes. */
   --spacing: min(1, calc(var(--factor) / 0.85));
 }
@@ -680,10 +757,13 @@ h1 {
   margin: auto;
   padding: 20px var(--edge) 42px;
 }
+.lines:empty {
+  padding-block: 0;
+}
 article {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: var(--time-width) minmax(0, 1fr);
+  gap: var(--time-gap);
   content-visibility: auto;
   contain-intrinsic-block-size: auto 126px;
 }
@@ -700,7 +780,7 @@ article time {
 }
 article p {
   font-size: calc(var(--size) * var(--factor));
-  line-height: 1.56;
+  line-height: var(--leading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   letter-spacing: 0.005em;
@@ -709,6 +789,32 @@ article .minor {
   font-size: max(10px, calc(var(--secondary) * var(--factor)));
   color: var(--sub);
   margin-bottom: calc(10px * var(--spacing));
+}
+.columns article {
+  contain-intrinsic-block-size: auto 68px;
+}
+.columns article time {
+  padding-top: calc(23px * var(--spacing));
+}
+.columns article > div {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  /* Reserve the taller line even when the original arrives first. */
+  grid-template-rows: minmax(calc(var(--size) * var(--factor) * var(--leading)), auto);
+  column-gap: var(--column-gap);
+  align-items: start;
+  padding-block: calc(16px * var(--spacing));
+}
+.columns .minor {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding-top: calc((var(--size) - var(--secondary)) * var(--factor) * var(--leading) / 2);
+}
+.columns [data-side=translation] {
+  grid-area: 1 / 2;
+}
+.columns .warning {
+  grid-area: 2 / 1 / auto / -1;
 }
 article em {
   display: inline-block;
@@ -1415,6 +1521,9 @@ aside button {
     padding: 6px 4px 0;
     gap: 10px;
   }
+  .caption-layout {
+    display: none;
+  }
   .size {
     gap: 5px;
     font-size: 1.1875rem;
@@ -1441,6 +1550,7 @@ aside button {
   .reader {
     --size: 23px;
     --secondary: 17px;
+    --time-width: 0px;
   }
   .lines {
     padding-top: 6px;
@@ -1583,7 +1693,7 @@ aside button {
     gap: 6px;
   }
   .direction {
-    padding-inline: 8px;
+    padding-inline: 0;
   }
   .size:before {
     display: none;
@@ -1649,12 +1759,14 @@ aside button {
     flex: none;
     padding: 0;
   }
+  .caption-layout {
+    display: flex;
+  }
   .lines {
     padding-top: 0;
   }
   article {
     display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
   }
   article time {
     padding-top: calc(21px * var(--spacing));
@@ -1665,6 +1777,7 @@ aside button {
   .reader {
     --size: 22px;
     --secondary: 16px;
+    --time-width: 76px;
   }
   footer,
   .rail .navbottom {
@@ -1791,6 +1904,21 @@ aside button {
   }
   .run-state small {
     display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 639px) {
+  .toolbar, .direction, .display {
+    gap: 4px;
+  }
+  .toolbar {
+    padding-inline: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .direction .swap {
+    width: 24px;
+  }
+  .caption-layout button {
+    min-width: 33px;
+    padding-inline: 6px;
   }
 }
 /* Keep Settings in the same corner when history moves into a drawer or is collapsed. */

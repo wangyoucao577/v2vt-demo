@@ -28,7 +28,9 @@ The Worker measures Join from dispatch through the response body read. It keeps 
 
 Messages are filtered by channel, sender and input identity before parsing. A stable utterance identity is used when present. Originals and translations advance independently. Final versions reject older drafts. Inputs without safe identity remain unpaired, conflicting finals are marked, and repeated wording in distinct turns stays distinct.
 
-The reader follows new content until a user moves back. Toggling a language affects presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
+The reader follows new content until a user moves back. At that point it keeps the first visible sentence in place as rows resize. Live captions and history share a browser-local layout preference. Side-by-side rows reserve space for both languages, so either side can arrive first. If a column would fit fewer than twelve full-width characters at the selected caption size, the reader temporarily stacks the two languages.
+
+Layout and language visibility affect presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
 
 Single-record deletion requires a finished record. **Clear all** reads a fresh snapshot of both history stores, including interrupted sessions, pending stops and captions without summaries. The browser acquires per-record locks where supported and rechecks the snapshot in one IndexedDB transaction. Concurrent changes or a busy writer cancel the entire operation. On confirmation, both stores are cleared together. Only a new translation can insert a summary, so late updates cannot restore deleted records.
 

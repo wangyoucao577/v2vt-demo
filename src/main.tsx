@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  Columns2,
   Copy,
   Download,
   Globe,
@@ -15,6 +16,7 @@ import {
   MessageSquareText,
   Mic,
   RotateCw,
+  Rows2,
   SlidersHorizontal,
   Square,
   Sun,
@@ -212,6 +214,48 @@ function Toggle({ name, checked, set }: { name: string; checked: boolean; set: (
     </label>
   )
 }
+function CaptionLayout({
+  bilingual,
+  fits,
+  columns,
+  choose,
+}: {
+  bilingual: boolean
+  fits: boolean
+  columns: boolean
+  choose: (columns: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const hint = !bilingual
+    ? t('Turn on Original and Translation to change the layout.')
+    : !fits
+      ? t('Widen the caption area or reduce the caption size for side-by-side captions.')
+      : ''
+  return (
+    <div className="caption-layout" role="group" aria-label={t('Bilingual layout')}>
+      <button
+        aria-label={t('Stacked')}
+        title={!bilingual ? hint : t('Stacked')}
+        aria-pressed={bilingual && !columns}
+        disabled={!bilingual}
+        onClick={() => choose(false)}
+      >
+        <Rows2 />
+        <span>{t('Stacked')}</span>
+      </button>
+      <button
+        aria-label={t('Side by side')}
+        title={hint || t('Side by side')}
+        aria-pressed={columns}
+        disabled={!bilingual || !fits}
+        onClick={() => choose(true)}
+      >
+        <Columns2 />
+        <span>{t('Side by side')}</span>
+      </button>
+    </div>
+  )
+}
 function inputName() {
   const device = s.input.facts.device
   return device === 'Route unavailable' ? txt(device) : device
@@ -373,6 +417,9 @@ function App() {
   const [size, setSize] = useState(() => captionSize(Number(preference('size', '0'))).id)
   const [original, setOriginal] = useState(preference('original', '1') === '1')
   const [translation, setTranslation] = useState(preference('translation') !== '0' || !original)
+  const [preferColumns, setPreferColumns] = useState(() => preference('captionLayout') === 'columns')
+  const [columnsFit, setColumnsFit] = useState(false)
+  const columns = preferColumns && columnsFit && original && translation
   const [panelError, setPanelError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const signOut = async () => {
@@ -554,6 +601,15 @@ function App() {
                 checked={translation}
                 set={(v) => switchDisplay('translation', v)}
               />
+              <CaptionLayout
+                bilingual={original && translation}
+                fits={columnsFit}
+                columns={columns}
+                choose={(next) => {
+                  setPreferColumns(next)
+                  remember('captionLayout', next ? 'columns' : 'stacked')
+                }}
+              />
               <label className="size" title={t('Text size')}>
                 Aa <ChevronDown size={15} />
                 <select
@@ -613,6 +669,8 @@ function App() {
           list={test && !view ? [] : rows}
           original={displayOriginal}
           translation={translation}
+          columns={columns}
+          onColumnsFit={setColumnsFit}
           size={size}
           record={activeSummary}
         >
