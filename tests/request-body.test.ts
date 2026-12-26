@@ -155,6 +155,10 @@ test('credential names are masked recursively without modifying ordinary paramet
   const fields = [
     'key',
     'API_KEY',
+    'apikey',
+    'accesskeyid',
+    'appcertificate',
+    'pubbottoken',
     'api-key',
     'apiKey',
     'accessKeyId',

@@ -11,6 +11,18 @@ export async function checkStartRequest(browser, origin, mockRoute) {
     page.on('pageerror', () => errors.push('page error'))
     const button = (name) => page.getByRole('button', { name, exact: true }).first()
     const section = page.locator('.start-request')
+    const response = page.locator('.join-response')
+    const requestId = 'fixture-join-' + engine + '-'.repeat(45)
+    const status = engine === 'stt' ? 500 : 400
+    const responseBody = JSON.stringify(
+      {
+        code: 'fixture-error',
+        message: 'Provider detail <b>unchanged</b>',
+        token: '[REDACTED]',
+      },
+      null,
+      2,
+    )
     const bodyCode = section.locator('.request-body pre')
     const copy = () => section.getByRole('button', { name: 'Copy request body', exact: true })
     const copyUrl = () => section.getByRole('button', { name: 'Copy Join URL', exact: true })
@@ -89,13 +101,16 @@ export async function checkStartRequest(browser, origin, mockRoute) {
             2,
           )
           Object.assign(run, {
-            phase: 'rejected',
+            phase: status === 500 ? 'uncertain' : 'rejected',
             startRequest: snapshot,
             startUrl: joinUrl,
-            startHttp: 400,
-            startError: 'INVALID_ARGUMENT',
+            startHttp: status,
+            startError: status === 500 ? 'HTTP_500' : 'INVALID_ARGUMENT',
+            joinResponse: { http: status, elapsedMs: 328, requestId, body: responseBody },
           })
         }
+        if (op === 'stop')
+          Object.assign(run, { phase: 'stopped', lastHttp: 200, proof: 'Status query: STOPPED' })
         return route.fulfill({ json: run })
       })
       await page.goto(origin)
@@ -106,6 +121,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       }
       await button('Diagnostics').click()
       await section.getByText(/No captured start request/).waitFor()
+      await response.getByText(/No Join response captured/).waitFor()
       assert.ok(await copy().isDisabled())
       assert.ok(await copyUrl().isDisabled())
       await button('Close').click()
@@ -116,6 +132,16 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       assert.equal(await bodyCode.innerText(), snapshot)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       await checkCopyPlacement(section)
+      await response.getByRole('heading', { name: 'Join API Response' }).waitFor()
+      assert.equal(await response.locator('pre').innerText(), responseBody)
+      assert.equal(await response.locator('pre b').count(), 0)
+      await response.getByText(String(status), { exact: true }).waitFor()
+      await response.getByText('328 ms', { exact: true }).waitFor()
+      await checkCopyPlacement(response, 1)
+      await response.getByRole('button', { name: 'Copy response body' }).click()
+      assert.equal(await page.evaluate(() => window.copied), responseBody)
+      await response.getByRole('button', { name: 'Copy request ID' }).click()
+      assert.equal(await page.evaluate(() => window.copied), requestId)
       await copyUrl().click()
       assert.equal(await page.evaluate(() => window.copied), joinUrl)
       await copy().click()
@@ -123,11 +149,12 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       assert.equal(await copy().getAttribute('title'), 'Copied')
       await button('Copy report').click()
       const exported = await page.evaluate(() => window.copied)
-      assert.ok(!/startRequest|startUrl|fixture-|\[REDACTED\]/.test(exported))
+      assert.ok(!/joinResponse|startRequest|startUrl|fixture-|Provider detail|\[REDACTED\]/.test(exported))
       await button('Close').click()
       await page.reload()
       await button('Diagnostics').click()
       assert.equal(await bodyCode.innerText(), snapshot)
+      assert.equal(await response.locator('pre').innerText(), responseBody)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       await button('Close').click()
       await changeLanguage(page, 'zh-CN')
@@ -135,6 +162,11 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('打开菜单').click()
       await page.getByRole('navigation').getByRole('button', { name: '诊断', exact: true }).click()
       await section.getByRole('heading', { name: '启动请求参数' }).waitFor()
+      await response.getByRole('heading', { name: 'Join 接口响应' }).waitFor()
+      assert.ok(await response.evaluate((el) => el.scrollWidth <= el.clientWidth))
+      await checkCopyPlacement(response, 1)
+      await response.getByRole('button', { name: '复制响应正文' }).click()
+      assert.equal(await page.evaluate(() => window.copied), responseBody)
       assert.equal(await bodyCode.innerText(), snapshot)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       assert.ok(await section.evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -151,6 +183,8 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('Close').click()
       await button('Diagnostics').click()
       await section.getByText(/No captured start request/).waitFor()
+      assert.equal(await response.locator('pre').count(), 0)
+      assert.ok(!(await response.innerText()).includes(requestId))
       assert.equal(await section.locator('.request-url').innerText(), '—')
       assert.ok(await copy().isDisabled())
       assert.ok(await copyUrl().isDisabled())
@@ -161,9 +195,9 @@ export async function checkStartRequest(browser, origin, mockRoute) {
   }
 }
 
-async function checkCopyPlacement(section) {
+async function checkCopyPlacement(section, count = 2) {
   const blocks = section.locator('.request-code')
-  assert.equal(await blocks.count(), 2)
+  assert.equal(await blocks.count(), count)
   for (const block of await blocks.all()) {
     const copy = block.getByRole('button')
     await copy.scrollIntoViewIfNeeded()

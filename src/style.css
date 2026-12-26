@@ -1100,6 +1100,32 @@ aside button {
 .request-code code {
   font: inherit;
 }
+.join-response dl > div,
+.join-response dd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+.join-response dl > div {
+  flex-wrap: wrap;
+  padding-block: 6px;
+}
+.join-response dd {
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.join-response dd span {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.join-response dd button {
+  flex: none;
+  min-width: 44px;
+  color: var(--accent);
+}
 .basic-heading,
 .basic-info dd {
   display: flex;

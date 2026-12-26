@@ -1,5 +1,5 @@
 const hidden = '[REDACTED]'
-function credentialField(key: string) {
+export function credentialField(key: string) {
   const words = key
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -8,7 +8,8 @@ function credentialField(key: string) {
   return (
     /(?:^|_)(?:key|token|secret|password|passwd|passphrase|certificate|credentials?|authorization|cookies?)$/.test(
       words,
-    ) || /(?:^|_)(?:access_key_id|client_secret|private_key|secret_access_key)$/.test(words)
+    ) ||
+    /(?:^|_)(?:access_?key_?id|apikey|clientsecret|appcertificate|privatekey|accesskey|secretaccesskey|(?:access|refresh|pubbot|rtc|rtm|auth|id)token)$/.test(words)
   )
 }
 

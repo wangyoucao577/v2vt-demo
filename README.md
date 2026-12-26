@@ -34,6 +34,8 @@ On desktop, open **Diagnostics** at the top right. On a phone, open the menu fir
 
 **Diagnostics → Start request body** shows the captured JSON and Join API URL for the current translation's latest start in separate code blocks. Each block has a copy button in its top-right corner. Only credential fields such as keys, tokens, secrets and passwords are masked. Other values, including channel names, UIDs, vocabulary and provider options, remain visible. Older snapshots keep the masking applied when they were captured. Default diagnostic reports exclude the snapshot and URL.
 
+**Diagnostics → Join API Response** shows the provider's original HTTP status, elapsed time, request ID when available, and response body with credentials masked. Copy the body or request ID separately. These details are excluded from the default report. Later cleanup calls do not replace the original response.
+
 **History → Clear all** permanently removes all local translation records and captions in this browser profile, including interrupted sessions and tasks still being cleaned up in the background. Finish live sessions and save pending changes first. Review the count before confirming. Clearing history leaves your preferences and vocabulary intact. It cannot stop a remote task or confirm the end of billing.
 
 ## Data and limitations

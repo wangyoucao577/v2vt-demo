@@ -665,6 +665,10 @@
       {
         "level": "L1",
         "ref": "f29-request-code-copy-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f29-join-response-01"
       }
     ]
   },
