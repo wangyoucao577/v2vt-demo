@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { checkDefaultLanguage } from './default-language.mjs'
 import { checkBilingual, checkDisplay, checkQuietAutoSave, checkSizes, observe } from './captions.mjs'
-import { checkCaptionLayout } from './caption-layout.mjs'
+import { checkCaptionLayout, checkParagraphs } from './caption-layout.mjs'
 import { checkDirectionPreference, checkLanguagePreference } from './preferences.mjs'
 import { chooseLanguage, checkSource, checkTarget } from './selection.mjs'
 import { checkScrolling } from './scrolling.mjs'
@@ -415,6 +415,7 @@ try {
   assert.match(await p.getByRole('alert').innerText(), /权限/)
   await checkQuietAutoSave(browser, url, mockRoute)
   await checkCaptionLayout(browser, url, mockRoute, screenshots)
+  await checkParagraphs(browser, url, mockRoute, screenshots)
   await checkScrolling(browser, url, mockRoute, screenshots)
   await checkMobileLayout(browser, url, mockRoute, screenshots)
   await checkSidebar(browser, url, mockRoute)

@@ -801,24 +801,21 @@ article .minor {
   color: var(--sub);
   margin-bottom: calc(10px * var(--spacing));
 }
-/* Keep the timestamp slot in the flow so revealing a time never pushes text. */
-time.on-demand {
-  opacity: 0;
-}
-.reader:focus-visible time.on-demand,
-article:focus time.on-demand {
-  opacity: 1;
-}
-@media (hover: hover) {
-  article:hover time.on-demand {
-    opacity: 1;
-  }
+.reader[data-live] article {
+  grid-template-columns: minmax(0, 1fr);
 }
 .reader[data-live] article > div {
   padding-block: var(--live-padding, calc(16px * var(--spacing)));
 }
-.reader[data-live] article time {
-  padding-top: var(--live-time-padding, calc(20px * var(--spacing)));
+article .joined:not(.minor) {
+  font-size: calc(var(--size) * var(--factor));
+}
+article .joined {
+  line-height: var(--leading);
+}
+article .joined p {
+  display: inline;
+  font-size: inherit;
 }
 /* Reserve both baselines, including when only the translation has arrived.
    Longer text can still grow either row without clipping. */
@@ -832,7 +829,7 @@ article:focus time.on-demand {
   grid-row: 1;
   margin: 0;
 }
-.reader[data-stacked] [data-side=translation] {
+.reader[data-stacked] .translation {
   grid-row: 2;
 }
 .reader[data-stacked] .warning {
@@ -858,7 +855,7 @@ article:focus time.on-demand {
   margin: 0;
   padding-top: calc((var(--size) - var(--secondary)) * var(--factor) * var(--leading) / 2);
 }
-.columns [data-side=translation] {
+.columns .translation {
   grid-area: 1 / 2;
 }
 .columns .warning {
@@ -1599,8 +1596,7 @@ aside button {
     --size: 23px;
     --secondary: 17px;
     --time-width: 0px;
-    --live-time-padding: 0px;
-    --live-padding: calc(3px * var(--spacing)) calc(9px * var(--spacing));
+    --live-padding: calc(12px * var(--spacing));
   }
   .lines {
     padding-top: 6px;
@@ -1828,7 +1824,6 @@ aside button {
     --size: 22px;
     --secondary: 16px;
     --time-width: 76px;
-    --live-time-padding: calc(21px * var(--spacing));
     --live-padding: calc(14px * var(--spacing));
   }
   footer,

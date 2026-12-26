@@ -264,11 +264,12 @@ const inspect = () =>
     return saved
       .sort((a, b) => a.order - b.order)
       .map((r) => {
-        const els = document.querySelectorAll('article[data-row="' + r.order + '"]')
-        const matches = (side) =>
-          !!r[side]?.final &&
-          els.length === 1 &&
-          els[0].querySelector('[data-side="' + side + '"]')?.textContent === r[side].text
+        const matches = (side) => {
+          const els = document.querySelectorAll(
+            'article p[data-row="' + r.order + '"][data-segment="' + (r.segment ?? 0) + '"][data-side="' + side + '"]',
+          )
+          return !!r[side]?.final && els.length === 1 && els[0].textContent === r[side].text
+        }
         const scores = reference.map((x) => compare(norm(r.original?.text || ''), norm(x.words)))
         return {
           order: r.order,
@@ -291,15 +292,15 @@ async function observeFrames(trial, done) {
     const rows = await page.evaluate(() =>
       Array.from(document.querySelectorAll('article [data-side=translation][data-final=true]'))
         .filter((el) => {
-          const a = el.getBoundingClientRect(),
+          const a = el.getClientRects()[0],
             b = el.closest('.reader').getBoundingClientRect()
           return (
-            a.top >= b.top &&
-            a.bottom <= b.bottom &&
+            a && a.top >= b.top &&
+            el.getBoundingClientRect().bottom <= b.bottom &&
             el.contains(document.elementFromPoint(a.left + 4, a.top + 4))
           )
         })
-        .map((el) => Number(el.closest('article').dataset.row)),
+        .map((el) => Number(el.dataset.row)),
     )
     const fresh = rows.filter((x) => !seen.has(x))
     if (fresh.length) {
@@ -478,7 +479,7 @@ try {
           const collect = () => {
             const rows = new Map()
             for (const p of document.querySelectorAll('article p[data-final=true]')) {
-              const { segment, row } = p.closest('article').dataset
+              const { segment, row } = p.dataset
               rows.set([segment, row, p.dataset.side].join('/'), p.textContent)
             }
             return rows
