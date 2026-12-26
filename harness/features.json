@@ -653,6 +653,10 @@
       {
         "level": "L1",
         "ref": "f29-credentials-and-url-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f29-request-code-copy-01"
       }
     ]
   },
