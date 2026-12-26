@@ -52,19 +52,24 @@ const status = () =>
   p.evaluate(() => ({
     time: Date.now(),
     label: document.querySelector('.status')?.textContent,
-    rows: document.querySelectorAll('article').length,
+    rows: new Set(Array.from(document.querySelectorAll('article p[data-row]'),
+      (part) => part.dataset.segment + '/' + part.dataset.row)).size,
     issue: document.querySelector('aside')?.textContent,
     messages: Number(document.querySelector('[data-stat=messages]')?.textContent || 0),
   }))
-const pairs = () =>
-  p.evaluate(() =>
-    [...document.querySelectorAll('article')].flatMap((row) => {
-      const finals = [...row.querySelectorAll('p[data-final=true]')]
-      return finals.length === 2
-        ? [[row.dataset.segment, row.dataset.row, ...finals.map((part) => part.textContent)]]
-        : []
-    }),
-  )
+// The reader can present several turns in a single live paragraph.
+const readPairs = (minimum) => {
+  const rows = new Map()
+  for (const part of document.querySelectorAll('article p[data-final=true]')) {
+    const { segment, row, side } = part.dataset
+    const key = segment + '/' + row
+    if (!rows.has(key)) rows.set(key, [segment, row])
+    rows.get(key)[side === 'original' ? 2 : 3] = part.textContent
+  }
+  const complete = [...rows.values()].filter((r) => r[2] && r[3])
+  return minimum == null ? complete : complete.length > minimum
+}
+const pairs = () => p.evaluate(readPairs)
 const captions = () =>
   p.waitForFunction(
     () => Number(document.querySelector('[data-stat=translationFinal]')?.textContent || 0) > 0,
@@ -121,13 +126,7 @@ try {
   result.epoch = next.epoch
   result.reused = first.agentId === next.agentId && !!first.agentId
   if (crash) {
-    await p.waitForFunction(
-      (n) =>
-        [...document.querySelectorAll('article')].filter(
-          (row) => row.querySelectorAll('p[data-final=true]').length === 2,
-        ).length > n,
-      initial.length,
-    )
+    await p.waitForFunction(readPairs, initial.length)
     result.gapMarked = (await p.locator('.gap').count()) > 0
     result.sameRecord = await p.evaluate((id) => sessionStorage.getItem('tyLast') === id, id)
     assert.ok(result.gapMarked && result.sameRecord)

@@ -107,12 +107,11 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     await observe(page, dir, 'F17-columns', { before, columns, draft, left, paired, right, completed })
 
     const last = page.locator('.reader article').last()
-    const opacity = () => last.locator('time').evaluate((el) => getComputedStyle(el).opacity)
-    await page.mouse.move(0, 0)
-    assert.equal(await opacity(), '0')
+    assert.equal(await page.locator('.reader article time').count(), 0)
+    assert.equal(completed.original.x, completed.last.x)
     assert.equal(await last.locator('div').evaluate((el) => getComputedStyle(el).borderTopWidth), '0px')
     await last.hover()
-    assert.equal(await opacity(), '1')
+    assert.equal(await page.locator('.reader article time').count(), 0)
     assert.deepEqual((await geometry(page)).last, completed.last)
     await stacked.click()
     await checkStacked(50, 'F17-stacked')
@@ -132,9 +131,14 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     await page.getByLabel('Text size', { exact: true }).selectOption('0')
     const separator = page.getByRole('separator', { name: 'Resize sidebar' })
     await separator.press('End')
+    // Without a live time gutter the narrowest desktop still fits at 85%.
+    assert.equal((await geometry(page)).overflow, 0)
+    assert.equal(await side.getAttribute('aria-pressed'), 'true')
+    await page.getByLabel('Text size', { exact: true }).selectOption('3')
     await page.locator('.caption-layout button:disabled').waitFor()
     await separator.press('Enter')
     await page.locator('.reader.columns').waitFor()
+    await page.getByLabel('Text size', { exact: true }).selectOption('0')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('.reader.columns').waitFor({ state: 'detached' })
     const phone = await geometry(page)
@@ -171,14 +175,94 @@ export async function checkCaptionLayout(browser, url, mockRoute, dir) {
     await warning.scrollIntoViewIfNeeded()
     const history = await geometry(page)
     assert.equal(history.count, 55)
-    assert.equal(await page.locator('article time.on-demand').count(), 0)
-    assert.equal(history.original.x, completed.original.x)
+    assert.equal(await page.locator('article time').count(), history.count)
+    assert.ok(await page.locator('article time').last().isVisible())
+    assert.equal(history.original.x, completed.original.x + 110)
     assert.ok((await warning.boundingBox()).y >= history.original.y + history.original.height)
     await observe(page, dir, 'F17-history', { phone, paused, long, history })
     await stacked.click()
     await page.reload()
     assert.equal(await stacked.getAttribute('aria-pressed'), 'true')
     assert.deepEqual(errors, [])
+  } finally {
+    await page.close()
+  }
+}
+
+export async function checkParagraphs(browser, url, mockRoute, dir) {
+  const page = await browser.newPage({ permissions: ['microphone'], serviceWorkers: 'block' })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const lines = page.locator('.reader article')
+  try {
+    page.setDefaultTimeout(7500)
+    await page.route('**/*', mockRoute)
+    await page.goto(url)
+    await button('Start Translation').click()
+    await page.waitForFunction(() => !!window.sendCaption)
+    const pairs = [
+      ['Actually,', '其实，'],
+      ['we need more time.', '我们需要更多时间。'],
+      ['Two weeks.', '两周。'],
+      ['Is that enough?', '够吗？'],
+      ['Yes.', '够了。'],
+    ]
+    await page.evaluate((data) => {
+      window.sendCaption(0, true, data[0][0])
+      window.sendCaption(0, false, data[0][1])
+      window.sendCaption(1, true, 'we need', false)
+    }, pairs)
+    await lines.first().getByText('we need', { exact: true }).waitFor()
+    assert.equal(await lines.count(), 1)
+    assert.equal(await lines.locator('time').count(), 0)
+    await page.evaluate((data) => {
+      for (let i = 1; i < data.length; i++) {
+        window.sendCaption(i, false, data[i][1])
+        window.sendCaption(i, true, data[i][0])
+        window.sendCaption(i, true, data[i][0])
+      }
+    }, pairs)
+    await page.getByText('够了。', { exact: true }).waitFor()
+    for (const mode of ['Stacked', 'Side by side']) {
+      await button(mode).click()
+      assert.equal(await lines.count(), 3)
+      assert.equal(
+        await lines.first().locator('.minor').textContent(),
+        'Actually, we need more time. Two weeks.',
+      )
+      assert.equal(
+        await lines.first().locator('.translation').textContent(),
+        '其实，我们需要更多时间。两周。',
+      )
+      for (const [i, side] of ['original', 'translation'].entries()) {
+        const actual = await lines
+          .locator('[data-side=' + side + ']')
+          .evaluateAll((parts) => parts.map((p) => [Number(p.dataset.row), p.dataset.final, p.textContent]))
+        assert.deepEqual(
+          actual,
+          pairs.map((pair, row) => [row, 'true', pair[i]]),
+        )
+      }
+      await observe(page, dir, 'F17-paragraph-' + mode.replaceAll(' ', '-'), { pairs, mode })
+    }
+    await page.evaluate(() => window.setLinkState('SUSPENDED'))
+    await page.getByRole('alert').filter({ hasText: 'RTM captions disconnected' }).waitFor()
+    await page.evaluate(() => window.setLinkState('CONNECTED'))
+    await page.locator('.gap').waitFor()
+    await page.evaluate(() => {
+      window.sendCaption(5, true, 'Thanks.')
+      window.sendCaption(5, false, '谢谢。')
+    })
+    await lines.nth(3).getByText('谢谢。').waitFor()
+    await button('Stop Translation').click()
+    await button('Start Translation').waitFor()
+    await page.reload()
+    await page.locator('.record').click()
+    await page.locator('.history-top').waitFor()
+    assert.equal(await lines.locator('time').count(), 6)
+    const saved = await lines.evaluateAll((rows) =>
+      rows.map((el) => [...el.querySelectorAll('p')].map((p) => p.textContent)),
+    )
+    assert.deepEqual(saved, [...pairs, ['Thanks.', '谢谢。']])
   } finally {
     await page.close()
   }

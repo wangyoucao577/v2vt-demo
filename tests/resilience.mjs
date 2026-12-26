@@ -155,7 +155,7 @@ async function compareStreams(page) {
     const displayed = pairs.filter((r) =>
       ['original', 'translation'].every(
         (side) =>
-          document.querySelector('article[data-row="' + r.order + '"] [data-side="' + side + '"]')
+          document.querySelector('article p[data-row="' + r.order + '"][data-side="' + side + '"]')
             ?.textContent === r[side].text,
       ),
     ).length

@@ -30,7 +30,9 @@ Messages are filtered by channel, sender and input identity before parsing. A st
 
 The reader follows new content until a user moves back. At that point it keeps the first visible sentence in place as rows resize. Live captions and history share a browser-local layout preference. If a column would fit fewer than twelve full-width characters at the selected caption size, the reader temporarily stacks the two languages.
 
-Both live bilingual layouts reserve one line for each language, even when the translation arrives first. Longer text can wrap. Live captions use spacing between sentences and show a timestamp on the first visible entry, after a break and at intervals of at least 15 seconds. Hovering or tapping a sentence reveals its time in place. Keyboard focus on the reader reveals all times. History always shows the time of each sentence.
+Both live bilingual layouts reserve one line for each language, even when the translation arrives first. Longer text can wrap. Live captions have no timestamp gutter, including while scrolling back. Once stopped, the reader shows individual sentences and their timestamps, as it does in history.
+
+Up to three short turns can share a live paragraph. Both languages use the same boundaries. The reader considers punctuation, length, input identity, language, and the pause between utterances (or their receipt times when offsets are missing). It never waits for a later turn. Questions, breaks, conflicts and unfinished predecessors start separate paragraphs. Each part keeps its own text, order, segment and finality for measurement. Grouping never changes the stored rows.
 
 Layout and language visibility affect presentation only. A local transaction queue keeps the latest pending revision per row. A failed write is immediately visible. Ten continuous minutes of write failure or 2 MiB of pending text triggers a protective stop, whichever comes first. Do not close the tab while writes are outstanding.
 

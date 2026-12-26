@@ -28,11 +28,11 @@ export async function watchTranslation(page, { live = false } = {}) {
       identity ??= values
       const rows = new Map()
       let pairs = 0
-      for (const row of document.querySelectorAll('article')) {
-        const key = row.dataset.segment + '/' + row.dataset.row
-        const parts = [...row.querySelectorAll('p[data-final=true]')]
-        if (parts.length === 2) pairs++
-        for (const part of parts) rows.set(key + '/' + part.dataset.side, part.textContent)
+      for (const part of document.querySelectorAll('article p[data-final=true]')) {
+        const { segment, row, side } = part.dataset
+        const key = segment + '/' + row + '/'
+        rows.set(key + side, part.textContent)
+        if (rows.has(key + (side === 'original' ? 'translation' : 'original'))) pairs++
       }
       const retained = [...previous].every(([key, text]) => rows.get(key) === text)
       for (const [key, text] of rows) previous.set(key, text)

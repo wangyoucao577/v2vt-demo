@@ -127,14 +127,14 @@ async function observe() {
           window.newFinals.delete(el)
           continue
         }
-        const r = el.getBoundingClientRect()
+        const r = el.getClientRects()[0]
         if (
-          r.top >= box.top &&
-          r.bottom <= box.bottom &&
+          r && r.top >= box.top &&
+          el.getBoundingClientRect().bottom <= box.bottom &&
           r.height > 0 &&
           el.contains(document.elementFromPoint(r.left + 5, r.top + 5))
         ) {
-          visible.push({ order: Number(el.closest('article').dataset.row), visibleAt: Date.now() })
+          visible.push({ order: Number(el.dataset.row), visibleAt: Date.now() })
           window.newFinals.delete(el)
         }
       }
@@ -242,7 +242,7 @@ try {
           const sel = '[data-side="translation"][data-final="true"]'
           if (node.matches(sel)) window.newFinals.add(node)
           if (
-            node.tagName === 'ARTICLE' ||
+            node.tagName === 'ARTICLE' || node.classList.contains('joined') ||
             (node.tagName === 'DIV' && node.classList.contains('lines') && r.addedNodes.length === 0)
           )
             for (const el of node.querySelectorAll(sel)) window.newFinals.add(el)
