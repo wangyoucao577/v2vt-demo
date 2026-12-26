@@ -11,6 +11,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
     page.on('pageerror', () => errors.push('page error'))
     const button = (name) => page.getByRole('button', { name, exact: true }).first()
     const section = page.locator('.start-request')
+    const bodyCode = section.locator('.request-body pre')
     const copy = () => section.getByRole('button', { name: 'Copy request body', exact: true })
     const copyUrl = () => section.getByRole('button', { name: 'Copy Join URL', exact: true })
     const joinUrl =
@@ -70,7 +71,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
               ? {
                   name: 'fixture-run',
                   languages: [source],
-                  keywords: ['fixture-keyword'],
+                  keywords: Array.from({ length: 24 }, (_, i) => 'fixture-keyword-' + i),
                   rtcConfig: { channelName: 'fixture-channel', pubBotUid: '1234', pubBotToken: '[REDACTED]' },
                 }
               : {
@@ -80,8 +81,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
                     channel: 'fixture-channel',
                     asr: { language: source, keywords: ['fixture-keyword'] },
                     translation: { language: target, context: 'fixture-context' },
-                    llm: {},
-                    parameters: { cascading_graph: 'fixture-graph', data_channel: 'rtc' },
+                    parameters: { data_channel: 'rtc' },
                     tts: { enable: false },
                   },
                 },
@@ -107,13 +107,15 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('Diagnostics').click()
       await section.getByText(/No captured start request/).waitFor()
       assert.ok(await copy().isDisabled())
+      assert.ok(await copyUrl().isDisabled())
       await button('Close').click()
       await button('Start Translation').click()
       await button('Start Translation').waitFor()
       await button('Diagnostics').click()
-      await section.locator('pre').waitFor()
-      assert.equal(await section.locator('pre').innerText(), snapshot)
+      await bodyCode.waitFor()
+      assert.equal(await bodyCode.innerText(), snapshot)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
+      await checkCopyPlacement(section)
       await copyUrl().click()
       assert.equal(await page.evaluate(() => window.copied), joinUrl)
       await copy().click()
@@ -125,7 +127,7 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('Close').click()
       await page.reload()
       await button('Diagnostics').click()
-      assert.equal(await section.locator('pre').innerText(), snapshot)
+      assert.equal(await bodyCode.innerText(), snapshot)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       await button('Close').click()
       await changeLanguage(page, 'zh-CN')
@@ -133,9 +135,10 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('打开菜单').click()
       await page.getByRole('navigation').getByRole('button', { name: '诊断', exact: true }).click()
       await section.getByRole('heading', { name: '启动请求参数' }).waitFor()
-      assert.equal(await section.locator('pre').innerText(), snapshot)
+      assert.equal(await bodyCode.innerText(), snapshot)
       assert.equal(await section.locator('.request-url').innerText(), joinUrl)
       assert.ok(await section.evaluate((el) => el.scrollWidth <= el.clientWidth))
+      await checkCopyPlacement(section)
       await section.getByRole('button', { name: '复制请求参数', exact: true }).click()
       assert.equal(await page.evaluate(() => window.copied), snapshot)
       await section.getByRole('button', { name: '复制 Join 地址', exact: true }).click()
@@ -148,11 +151,44 @@ export async function checkStartRequest(browser, origin, mockRoute) {
       await button('Close').click()
       await button('Diagnostics').click()
       await section.getByText(/No captured start request/).waitFor()
-      assert.equal(await section.locator('.request-url').count(), 0)
+      assert.equal(await section.locator('.request-url').innerText(), '—')
       assert.ok(await copy().isDisabled())
+      assert.ok(await copyUrl().isDisabled())
       assert.deepEqual(errors, [])
     } finally {
       await page.close()
     }
+  }
+}
+
+async function checkCopyPlacement(section) {
+  const blocks = section.locator('.request-code')
+  assert.equal(await blocks.count(), 2)
+  for (const block of await blocks.all()) {
+    const copy = block.getByRole('button')
+    await copy.scrollIntoViewIfNeeded()
+    const before = await copy.boundingBox()
+    assert.ok(
+      await block.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const button = el.querySelector('button').getBoundingClientRect()
+        const content = el.querySelector('pre').getBoundingClientRect()
+        return (
+          button.width >= 44 &&
+          button.height >= 44 &&
+          button.top >= box.top &&
+          button.top - box.top < 12 &&
+          box.right >= button.right &&
+          box.right - button.right < 12 &&
+          button.bottom <= content.top &&
+          el.scrollWidth <= el.clientWidth
+        )
+      }),
+      'Copy must be inside the top-right corner of its own code block',
+    )
+    await block.locator('pre').evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    assert.deepEqual(await copy.boundingBox(), before, 'Scrolling code must leave the copy button fixed')
   }
 }

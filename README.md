@@ -32,7 +32,7 @@ On desktop, drag the sidebar divider to resize it or double-click to restore its
 
 On desktop, open **Diagnostics** at the top right. On a phone, open the menu first. In **History**, select **⋯** beside a record to rename it or delete it without opening it. Deleting a finished record requires confirmation and removes its captions from this browser.
 
-**Diagnostics → Start request body** shows the captured JSON and Join API URL for the current translation's latest start, with separate copy buttons. Only credential fields such as keys, tokens, secrets and passwords are masked. Other values, including channel names, UIDs, vocabulary and provider options, remain visible. Older snapshots keep the masking applied when they were captured. Default diagnostic reports exclude the snapshot and URL.
+**Diagnostics → Start request body** shows the captured JSON and Join API URL for the current translation's latest start in separate code blocks. Each block has a copy button in its top-right corner. Only credential fields such as keys, tokens, secrets and passwords are masked. Other values, including channel names, UIDs, vocabulary and provider options, remain visible. Older snapshots keep the masking applied when they were captured. Default diagnostic reports exclude the snapshot and URL.
 
 **History → Clear all** permanently removes all local translation records and captions in this browser profile, including interrupted sessions and entries marked **Check stop**. Finish live sessions and save pending changes first. Review the count before confirming. Clearing history leaves your preferences and vocabulary intact. It cannot stop a remote task or confirm the end of billing.
 

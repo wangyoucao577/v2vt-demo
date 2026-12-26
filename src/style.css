@@ -1067,37 +1067,38 @@ aside button {
   padding-block: 12px;
   font-size: 0.875rem;
 }
-.start-request pre {
+.request-code {
   margin-block: 12px;
-  padding: 12px;
+  min-width: 0;
+  background: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.request-code-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  font-size: 0.8125rem;
+}
+.request-code-title button {
+  flex: none;
+  min-width: 44px;
+  color: var(--sub);
+}
+.request-code pre {
+  margin: 0;
+  padding: 0 12px 12px;
   max-height: 380px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 0.8125rem/1.6 ui-monospace, 'SFMono-Regular', Menlo, monospace;
   color: var(--ink);
-  background: var(--faint);
-  border: 1px solid var(--line);
-  border-radius: 10px;
 }
-.request-url-heading {
-  margin-top: 12px;
-  font-size: 0.8125rem;
-}
-.request-url {
-  display: block;
-  margin-top: 8px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  color: var(--ink);
-  font-size: 0.8125rem;
-}
-.start-request .basic-heading {
-  flex-wrap: wrap;
-}
-.start-request summary {
-  margin-top: 12px;
-  cursor: pointer;
+.request-code code {
+  font: inherit;
 }
 .basic-heading,
 .basic-info dd {

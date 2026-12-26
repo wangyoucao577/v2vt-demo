@@ -72,6 +72,7 @@ const zh: Record<string, string> = {
   'No captured start request. Available after a new start on this version.':
     '尚未捕获启动请求。使用此版本发起新同传后可查看。',
   'Join API URL': 'Join 接口地址',
+  'Request body': '请求正文',
   'Copy Join URL': '复制 Join 地址',
   'Only credential fields such as keys and tokens are redacted. This snapshot and URL are excluded from the diagnostic report.':
     '仅遮蔽 Key、Token 等凭据字段。请求快照和接口地址不包含在诊断报告中。',
