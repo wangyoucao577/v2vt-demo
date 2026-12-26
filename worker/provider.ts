@@ -80,15 +80,19 @@ export async function request(
         : undefined
   const encoded = body ? JSON.stringify(body) : undefined
   if (op === 'join' && encoded && capture) await capture(redactRequest(JSON.parse(encoded)), base + path)
+  const signal = AbortSignal.timeout(op === 'join' ? 10000 : 5500)
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
     redirect: 'manual',
     headers: { 'Content-Type': 'application/json', Authorization: 'agora token="' + token + '"' },
     body: encoded,
-    signal: AbortSignal.timeout(5500),
+    signal,
   })
   const http = response.status
-  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
+  const payload = (await response.json().catch(() => {
+    if (signal.aborted) throw signal.reason
+    return {}
+  })) as Record<string, unknown>
   if (!response.ok) {
     const reason = providerCode(payload, http)
     return {

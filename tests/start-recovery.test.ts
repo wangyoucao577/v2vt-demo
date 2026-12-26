@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { startFailure, startupStats } from '../src/startup.ts'
+import { isStartTimeout, startFailure, startupStats } from '../src/startup.ts'
 import { Session } from '../worker/index.ts'
 import { recoveryDelay, terminal, type Run } from '../worker/lifecycle.ts'
 
@@ -74,6 +74,61 @@ for (const engine of ['stt', 'v2vt'] as const) {
     assert.equal(stop.startUrl, run.startUrl)
     assert.deepEqual(calls, ['join'])
   })
+  for (const bodyTimeout of [false, true]) {
+    test(
+      engine +
+        ' automatically leaves the matched task after a ' +
+        (bodyTimeout ? 'response-body' : 'Join') +
+        ' timeout',
+      async (t) => {
+        const f = fixture(engine)
+        const limits: number[] = []
+        const signals = new Map<AbortSignal, AbortController>()
+        t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+          limits.push(ms)
+          const controller = new AbortController()
+          signals.set(controller.signal, controller)
+          return controller.signal
+        })
+        const calls: string[] = []
+        t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+          const u = new URL(url)
+          const op = u.pathname.split('/').pop()!
+          calls.push(op)
+          if (op === 'join') {
+            if (!bodyTimeout) throw new DOMException('Fixture', 'TimeoutError')
+            const response = Response.json({})
+            t.mock.method(response, 'json', async () => {
+              signals.get(init.signal!)!.abort(new DOMException('Fixture', 'TimeoutError'))
+              throw new DOMException('Fixture', 'AbortError')
+            })
+            return response
+          }
+          const row = f.read()
+          const agent = { agent_id: 'fixture-agent', name: row.name, channel: row.channel }
+          if (op === 'agents') {
+            const matches = engine === 'v2vt' || u.searchParams.get('state') === '2'
+            return Response.json({ data: { list: matches ? [{ ...agent, status: 'RUNNING' }] : [] } })
+          }
+          if (op === 'leave') return new Response(null, { status: 204 })
+          if (op === 'fixture-agent') return Response.json({ ...agent, status: 'STOPPED' })
+          throw Error('Unexpected fixture request')
+        })
+        await f.call('prepare')
+        const result = await f.call('start')
+        assert.equal(limits[0], 10000)
+        assert.ok(limits.slice(1).every((ms) => ms === 5500))
+        assert.equal(result.startError, 'UPSTREAM_TIMEOUT')
+        assert.equal(result.startHttp, 0)
+        assert.equal(result.phase, 'stopped')
+        assert.equal(result.proof, 'Status query: STOPPED')
+        assert.equal(calls.filter((op) => op === 'join').length, 1)
+        assert.equal(calls.filter((op) => op === 'leave').length, 1)
+        await f.call('stop')
+        assert.equal(calls.filter((op) => op === 'leave').length, 1)
+      },
+    )
+  }
 }
 
 test('STT empty recovery list never confirms shutdown or erases the join error, even after a late match', async (t) => {
@@ -152,6 +207,25 @@ test('a timeout or a successful response without an ID stays uncertain on both e
       assert.ok(run.startRequest, 'The snapshot must survive a join timeout')
       assert.doesNotMatch(JSON.stringify(run), /private/i)
       assert.equal(startupStats(run).startReason, timeout ? 'Timed out' : 'Unsupported language.')
+    }
+  }
+})
+
+test('HTTP gateway timeouts retain an explicit timeout diagnosis while cleanup remains pending', async (t) => {
+  let http = 408
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.endsWith('/join') ? Response.json({}, { status: http }) : Response.json({ data: { list: [] } }),
+  )
+  for (const engine of ['v2vt', 'stt'] as const) {
+    for (http of [408, 504]) {
+      const f = fixture(engine)
+      await f.call('prepare')
+      const r = await f.call('start')
+      assert.equal(r.startHttp, http)
+      assert.ok(isStartTimeout(r.startError))
+      assert.equal(startupStats(r).startReason, 'Timed out')
+      assert.ok(!terminal(r))
+      assert.ok(r.requested)
     }
   }
 })

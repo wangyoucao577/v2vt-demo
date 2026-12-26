@@ -356,6 +356,10 @@ const zh: Record<string, string> = {
   'Waiting for sign-in. Reload to continue.': '登录已过期，请刷新后继续。',
   'Session expired': '登录已过期',
   'Start failed': '启动失败',
+  'Start failed. Try again.': '启动失败，请重试。',
+  'Start timed out. Try again.': '启动超时，请重试。',
+  'Stopping in background': '后台结束中',
+  'Stop requested. Cleanup continues in background.': '已请求结束，后台正在回收。',
   Dismiss: '关闭提示',
   'Start unconfirmed. The previous task may still incur charges.': '未能确认上次启动结果，任务可能仍在计费。',
   'The previous start is unconfirmed. Starting again may incur duplicate charges. Continue?':

@@ -42,6 +42,9 @@ export function explicitRejection(http: number) {
 export function startReason(code: string) {
   if (Object.hasOwn(reasons, code)) return reasons[code]
   switch (code) {
+    case 'HTTP_408':
+    case 'HTTP_504':
+      return 'Timed out'
     case 'HTTP_400':
     case 'HTTP_422':
       return 'Invalid request parameters.'
@@ -55,6 +58,10 @@ export function startReason(code: string) {
     default:
       return /^HTTP_5\d\d$/.test(code) ? 'Service temporarily unavailable.' : 'Unknown'
   }
+}
+
+export function isStartTimeout(code: unknown) {
+  return code === 'UPSTREAM_TIMEOUT' || code === 'HTTP_408' || code === 'HTTP_504'
 }
 
 // Older records have no join snapshot. Only a rejection still has its original

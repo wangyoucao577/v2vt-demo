@@ -295,7 +295,7 @@ async function checkClearAll(page, origin, before) {
   await peer.close()
   assert.deepEqual(await stored(page), { runs: [], rows: [] })
 
-  // A list made up entirely of "Check stop" records used to disable Clear all.
+  // Pending cleanup records can still be cleared from local history.
   await changeLanguage(page, 'zh-CN')
   await page.setViewportSize({ width: 320, height: 568 })
   await seedPending(page, 18)
@@ -303,7 +303,7 @@ async function checkClearAll(page, origin, before) {
   await button(page, '打开菜单').tap()
   await nav.locator('.record').nth(17).waitFor({ state: 'attached' })
   assert.ok(await nav.locator('.records').evaluate((el) => el.scrollHeight > el.clientHeight))
-  assert.equal(await nav.locator('.record').filter({ hasText: '核对停止状态' }).count(), 18)
+  assert.equal(await nav.locator('.record').filter({ hasText: '后台结束中' }).count(), 18)
   // An adjacent tab is still restoring the latest remote status for a pending record.
   const restoring = await page.context().newPage()
   await restoring.addInitScript(() => sessionStorage.setItem('tyLast', 'pending-0'))
@@ -311,11 +311,11 @@ async function checkClearAll(page, origin, before) {
   const delayed = new Promise((resolve) => {
     reply = resolve
   })
-  await restoring.route(origin + '/api/status', async (route) => {
+  await restoring.route(origin + '/api/stop', async (route) => {
     await delayed
     await route.fulfill({ json: { id: 'pending-0', phase: 'stopped', proof: 'Status query: STOPPED' } })
   })
-  await Promise.all([restoring.waitForRequest(origin + '/api/status'), restoring.goto(origin)])
+  await Promise.all([restoring.waitForRequest(origin + '/api/stop'), restoring.goto(origin)])
   // Insert a record directly, without notifying this tab. The dialog must query IndexedDB.
   await seedPending(page, 1, 18)
   await page.evaluate(() => sessionStorage.setItem('tyLast', 'pending-18'))
