@@ -146,13 +146,13 @@ time {
 }
 .sidebar-hide,
 .sidebar-show,
-.sidebar-collapsed > .icon {
+.toolbar > .menu .mark,
+footer > .icon {
   display: none;
 }
-@media (min-width: 1100px) and (min-height: 521px) {
+@media (min-width: 1100px) {
   .rail .sidebar-hide,
-  .sidebar-show,
-  .sidebar-collapsed > .icon {
+  .sidebar-show {
     display: inline-flex;
     flex: none;
     justify-content: center;
@@ -189,15 +189,6 @@ time {
   .rail .navbottom button {
     height: 44px;
     padding-block: 6px;
-  }
-  footer.sidebar-collapsed {
-    position: relative;
-    padding-left: 80px;
-  }
-  .sidebar-collapsed > .icon {
-    position: absolute;
-    left: 16px;
-    bottom: 14px;
   }
 }
 nav {
@@ -1333,7 +1324,10 @@ aside button {
     font-size: 0.875rem;
   }
 }
-@media (min-width: 960px) and (min-height: 521px) {
+@media (min-width: 960px) {
+  .toolbar > .menu .mark {
+    display: block;
+  }
   .nav-diagnostics {
     display: none;
   }
@@ -1616,12 +1610,15 @@ aside button {
   :root {
     --edge: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
   }
-  .rail,
   .mobile-top {
     display: none;
   }
-  .toolbar > .menu {
-    display: flex;
+  .rail .brand {
+    height: 52px;
+  }
+  .toolbar > .menu,
+  .sidebar-show {
+    padding-block: 6px;
   }
   .toolbar {
     display: flex;
@@ -1730,7 +1727,7 @@ aside button {
   .menu .brand {
     height: 48px;
   }
-  .menu .history-label {
+  .history-label {
     padding-block: 0;
   }
   .menu nav {
@@ -1741,6 +1738,9 @@ aside button {
   }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) {
+  .toolbar > .menu {
+    display: flex;
+  }
   .display {
     gap: 9px;
   }
@@ -1780,8 +1780,28 @@ aside button {
     display: none;
   }
 }
-/* Keep the toolbar and footer usable when a wide sidebar leaves a narrow reader. */
-@media (min-width: 1100px) and (min-height: 521px) {
+/* Keep Settings in the same corner when history moves into a drawer or is collapsed. */
+@media (min-width: 960px) {
+  footer {
+    position: relative;
+    padding-left: 80px;
+  }
+  footer > .icon {
+    display: inline-flex;
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    color: var(--sub);
+  }
+}
+@media (min-width: 1100px) {
+  footer:not(.sidebar-collapsed) {
+    padding-left: var(--edge);
+  }
+  footer:not(.sidebar-collapsed) > .icon {
+    display: none;
+  }
+  /* Keep the toolbar and footer usable when a wide sidebar leaves a narrow reader. */
   @container (max-width: 980px) {
     .toolbar, footer, .lines {
       --edge: 24px;

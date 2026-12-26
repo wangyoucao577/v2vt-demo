@@ -522,6 +522,7 @@ function App() {
           </div>
           <div className="toolbar">
             <button aria-label={t('Open menu')} className="menu icon" onClick={() => changePanel('menu')}>
+              <Mark />
               <Menu />
             </button>
             {sidebarHidden && (
@@ -702,7 +703,7 @@ function App() {
           </aside>
         )}
         <footer className={sidebarHidden ? 'sidebar-collapsed' : undefined}>
-          {sidebarHidden && settingsButton}
+          {settingsButton}
           <section className="run-state">
             <div>
               <i className={'dot ' + (s.input.track?.readyState === 'live' ? 'on' : '')} />

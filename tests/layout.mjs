@@ -112,12 +112,17 @@ export async function checkDesktopLayout(page, dir, live) {
   const original = page.viewportSize()
   const nav = page.getByRole('navigation')
   const desktops = [
+    [960, 430],
     [960, 640],
     [1024, 768],
+    [1099, 520],
     [1099, 700],
+    [1100, 375],
     [1100, 700],
     [1280, 720],
     [1366, 768],
+    [1404, 521],
+    [1404, 503],
     [1920, 1080],
   ]
   for (const lang of ['en-US', 'zh-CN']) {
@@ -127,12 +132,18 @@ export async function checkDesktopLayout(page, dir, live) {
       await page.setViewportSize({ width, height })
       const state = await measure(page, live)
       state.sidebar = await nav.isVisible()
-      const name = ['F28', lang, live ? 'live' : 'ready', width].join('-')
+      const name = ['F28', lang, live ? 'live' : 'ready', width + 'x' + height].join('-')
       await observe(page, dir, name, state)
       assert.deepEqual(state.problems, [], name + ' ' + state.problems)
       assert.equal(state.language, lang)
       assert.equal(state.sidebar, width >= 1100)
       assert.ok(state.readerHeight > height / 2)
+      const mark = page.locator('.rail .mark:visible, header .mark:visible')
+      const settings = page.getByRole('button', { name: zh ? '设置' : 'Settings', exact: true })
+      const logo = await mark.boundingBox()
+      const sliders = await settings.locator('svg').boundingBox()
+      assert.ok(logo && logo.x < 50 && logo.y < 40, name)
+      assert.ok(sliders && sliders.x < 50 && sliders.y > height - 60, name)
       const diagnostics = page.locator('header').getByRole('button', { name: zh ? '诊断' : 'Diagnostics' })
       assert.ok(await diagnostics.evaluate((button) => {
         const box = button.getBoundingClientRect()
@@ -141,12 +152,26 @@ export async function checkDesktopLayout(page, dir, live) {
           innerWidth - box.right < 64 && button.contains(document.elementFromPoint(box.x + 22, box.y + 22))
       }), name)
       assert.ok(await page.locator('.rail .nav-diagnostics').isHidden())
-      if (width === 1100 || width === 1366) {
+      const checkCollapsed = width === 1404 && height === 503
+      if (checkCollapsed) {
+        await page.getByRole('button', { name: zh ? '隐藏侧栏' : 'Hide sidebar' }).click()
+        const collapsed = await measure(page, live)
+        await observe(page, dir, name + '-collapsed', collapsed)
+        assert.deepEqual(collapsed.problems, [], name)
+        assert.deepEqual(await mark.boundingBox(), logo)
+        assert.deepEqual(await settings.locator('svg').boundingBox(), sliders)
+        await settings.click()
+        await page.getByRole('dialog', { name: zh ? '设置' : 'Settings' }).waitFor()
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      }
+      if (width === 1100 || width === 1366 || checkCollapsed) {
         await diagnostics.click()
         await page.getByRole('dialog', { name: zh ? '诊断' : 'Diagnostics' }).waitFor()
         await page.keyboard.press('Escape')
         await page.getByRole('dialog').waitFor({ state: 'hidden' })
       }
+      if (checkCollapsed) await mark.click()
       if (!state.sidebar) {
         await page.getByRole('button', { name: zh ? '打开菜单' : 'Open menu' }).click()
       }
