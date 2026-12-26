@@ -36,6 +36,16 @@ export async function request(
   if (r.engine === 'stt') return sttRequest(op, r, app, token, vocabulary, capture)
   const config = profile(raw)
   if (!config) return { http: 503, reason: 'PROVIDER_UNAVAILABLE' }
+  const properties = { ...config.properties }
+  const parameters = properties.parameters
+  if (parameters && typeof parameters === 'object' && !Array.isArray(parameters)) {
+    const { cascading_graph, ...remaining } = parameters as Record<string, unknown>
+    if (Object.keys(remaining).length) properties.parameters = remaining
+    else delete properties.parameters
+  }
+  const llm = properties.llm
+  if (llm && typeof llm === 'object' && !Array.isArray(llm) && !Object.keys(llm).length)
+    delete properties.llm
   const base = 'https://api.agora.io' + config.path + '/' + app
   if ((op === 'query' || op === 'leave') && !identifier(r.agentId)) throw Error('Identity')
   const path =
@@ -49,7 +59,7 @@ export async function request(
       ? {
           name: r.name,
           properties: {
-            ...config.properties,
+            ...properties,
             channel: r.channel,
             token,
             agent_rtc_uid: String(r.agent),

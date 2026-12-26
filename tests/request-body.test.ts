@@ -92,13 +92,46 @@ for (const engine of ['v2vt', 'stt'] as const) {
       assert.equal(body.properties.llm.temperature, 0.3)
       assert.deepEqual(body.properties.tts, { enable: false })
       assert.deepEqual(body.properties.parameters, {
-        cascading_graph: 'fixture-graph',
         data_channel: 'rtc',
         preset: 'fixture-preset',
       })
+      assert.ok(!('cascading_graph' in JSON.parse(outbound).properties.parameters))
     }
   })
 }
+
+test('V2VT omits graph-only parameters and an empty llm from both the wire body and snapshot', async (t) => {
+  let sent: Record<string, any> | undefined
+  let snapshot = ''
+  const config = JSON.stringify({
+    path: '/api/sample/v1/projects',
+    properties: { parameters: { cascading_graph: 'v2vt' }, llm: {} },
+  })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent = JSON.parse(String(init.body))
+    return Response.json({ agent_id: 'fixture-agent', status: 'RUNNING' })
+  })
+  const result = await request(
+    'join',
+    { ...run, engine: 'v2vt' },
+    'fixture-app',
+    'fixture-token',
+    config,
+    undefined,
+    async (body) => {
+      snapshot = body
+    },
+  )
+  assert.equal(result.id, 'fixture-agent')
+  assert.ok(sent)
+  for (const body of [sent, JSON.parse(snapshot)]) {
+    assert.ok(!('parameters' in body.properties))
+    assert.ok(!('llm' in body.properties))
+    assert.equal(body.properties.asr.language, run.source)
+    assert.equal(body.properties.translation.language, run.target)
+  }
+  assert.equal(JSON.parse(config).properties.parameters.cascading_graph, 'v2vt')
+})
 
 test('credential names are masked recursively without modifying ordinary parameters or large arrays', () => {
   const ordinary = {
