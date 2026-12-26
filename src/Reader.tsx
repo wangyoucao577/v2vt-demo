@@ -6,7 +6,7 @@ import { clock, locale } from './i18n.ts'
 import { gapLabel, type GapKind } from './connections.ts'
 import type { Summary } from './storage.ts'
 import type { Row, Side } from './core.ts'
-import { canAppend, rowTime, separator } from './paragraphs.ts'
+import { canAppend, rowTime, separator, type CaptionGrouping, type LineWidths } from './paragraphs.ts'
 
 function captionText(rows: Row[], side: Side, minor: boolean, ended: boolean) {
   const parts: React.ReactNode[] = []
@@ -116,6 +116,7 @@ function followParagraphs(view: HTMLElement, lines: HTMLElement, spacer: HTMLEle
 
 export function Reader({
   list,
+  grouping,
   paragraphLinks,
   record,
   original,
@@ -127,7 +128,8 @@ export function Reader({
   children,
 }: {
   list: Row[]
-  paragraphLinks: Map<string, string | null>
+  grouping: CaptionGrouping
+  paragraphLinks?: Map<string, string | null>
   record?: Summary
   original: boolean
   translation: boolean
@@ -142,6 +144,7 @@ export function Reader({
   const lines = useRef<HTMLDivElement>(null)
   const spacer = useRef<HTMLDivElement>(null)
   const [follow, setFollow] = useState(live)
+  const [widths, setWidths] = useState<LineWidths>({ original: 26, translation: 24 })
   const pos = useRef<{ top: number; row: HTMLElement; offset: number } | null>(null)
   const adjusted = useRef<number | null>(null)
   const previous = useRef(live)
@@ -160,6 +163,13 @@ export function Reader({
       if (lines.current && spacer.current) followParagraphs(el, lines.current, spacer.current)
       el.scrollTop = el.scrollHeight
     } else if (saved) {
+      if (!el.contains(saved.row)) {
+        // The first sentence can move inside another paragraph when the
+        // user changes grouping while reading older captions.
+        const { row, segment } = saved.row.dataset
+        const part = el.querySelector('p[data-row="' + row + '"][data-segment="' + segment + '"]')
+        saved.row = part?.closest('article') ?? saved.row
+      }
       if (el.contains(saved.row)) {
         const rect = saved.row.getBoundingClientRect()
         // A shorter layout may remove the part of a sentence that was above the viewport.
@@ -178,6 +188,16 @@ export function Reader({
       const width = el.clientWidth - px('padding-left') - px('padding-right')
       const stamp = px('--time-width')
       const available = width - (live || !record ? 0 : stamp + px('--time-gap')) - px('--column-gap')
+      if (live && width > 0) {
+        const primary = px('--size') * factor
+        const secondary = Math.max(10, px('--secondary') * factor)
+        const source = (columns ? available * 0.45 : width) / (translation ? secondary : primary)
+        const target = (columns ? available * 0.55 : width) / primary
+        const next = { original: original ? source : Infinity, translation: translation ? target : Infinity }
+        setWidths((old) =>
+          old.original === next.original && old.translation === next.translation ? old : next,
+        )
+      }
       // Leave at least twelve full-width characters in each column. Phones stack the timestamp.
       onColumnsFit(
         stamp > 0 &&
@@ -200,7 +220,7 @@ export function Reader({
     resize.observe(el)
     resize.observe(view.current!)
     return () => resize.disconnect()
-  }, [factor, onColumnsFit, align, live, record])
+  }, [factor, onColumnsFit, align, live, record, columns, original, translation])
   function remember() {
     const el = view.current
     if (!el) return
@@ -219,13 +239,13 @@ export function Reader({
     if (live && !previous.current) setFollow(true)
     previous.current = live
     align()
-  }, [list, original, translation, columns, size, align, live, gapCount])
+  }, [list, original, translation, columns, grouping, size, align, live, gapCount])
   const blocks: React.ReactNode[] = []
   // Only commit decisions for a rendered frame. Do not mutate shared state
   // during render, or let an abandoned React render influence later captions.
   const newLinks: [string, string | null][] = []
   useLayoutEffect(() => {
-    for (const [id, predecessor] of newLinks) paragraphLinks.set(id, predecessor)
+    for (const [id, predecessor] of newLinks) paragraphLinks?.set(id, predecessor)
   })
   let gi = 0
   let group: Row[] = []
@@ -261,9 +281,16 @@ export function Reader({
   if (visible && record) {
     for (const row of list) {
       gaps(rowTime(row) ?? record.started)
-      if (group.length && (!live || !canAppend(group, row, paragraphLinks))) flush()
+      if (
+        group.length &&
+        (!live ||
+          grouping === 'sentences' ||
+          !canAppend(group, row, paragraphLinks, grouping === 'paragraphs' ? widths : undefined))
+      )
+        flush()
       if (
         live &&
+        paragraphLinks &&
         !paragraphLinks.has(row.id) &&
         ((original && row.original) || (translation && row.translation))
       ) {

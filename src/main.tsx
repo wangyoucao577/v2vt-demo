@@ -11,16 +11,19 @@ import {
   Download,
   Globe,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   MessageSquareText,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pilcrow,
   RotateCw,
   Rows2,
+  Rows3,
   SlidersHorizontal,
   Square,
   Sun,
   SunDim,
+  TextAlignStart,
   Trash2,
   TriangleAlert,
   X,
@@ -36,6 +39,7 @@ import { VocabularyEditor } from './VocabularyEditor.tsx'
 import { Direction } from './Direction.tsx'
 import { languageLabel } from './languages.ts'
 import { Reader } from './Reader.tsx'
+import type { CaptionGrouping } from './paragraphs.ts'
 import { RecordActions, RecordDialog, type RecordAction } from './RecordActions.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
 import { JoinResponsePanel, StartRequest } from './StartRequest.tsx'
@@ -214,6 +218,41 @@ function Toggle({ name, checked, set }: { name: string; checked: boolean; set: (
     </label>
   )
 }
+const groupingOptions = {
+  paragraphs: { label: 'Paragraphs', icon: Pilcrow },
+  short: { label: 'Short groups', icon: TextAlignStart },
+  sentences: { label: 'Sentences', icon: Rows3 },
+} as const
+
+function GroupingSelect({
+  value,
+  choose,
+}: {
+  value: CaptionGrouping
+  choose: (mode: CaptionGrouping) => void
+}) {
+  const { t } = useTranslation()
+  const { label, icon: Icon } = groupingOptions[value]
+  return (
+    <label className="grouping" title={t('Live caption grouping') + ' · ' + t(label)}>
+      <Icon size={17} />
+      <span>{t(label)}</span>
+      <ChevronDown size={14} />
+      <select
+        aria-label={t('Live caption grouping')}
+        value={value}
+        onChange={(e) => choose(e.target.value as CaptionGrouping)}
+      >
+        {Object.entries(groupingOptions).map(([key, option]) => (
+          <option key={key} value={key}>
+            {t(option.label)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function CaptionLayout({
   bilingual,
   fits,
@@ -417,6 +456,10 @@ function App() {
   const [size, setSize] = useState(() => captionSize(Number(preference('size', '0'))).id)
   const [original, setOriginal] = useState(preference('original', '1') === '1')
   const [translation, setTranslation] = useState(preference('translation') !== '0' || !original)
+  const [grouping, setGrouping] = useState<CaptionGrouping>(() => {
+    const saved = preference('captionGrouping')
+    return saved === 'short' || saved === 'sentences' ? saved : 'paragraphs'
+  })
   const [preferColumns, setPreferColumns] = useState(() => preference('captionLayout') === 'columns')
   const [columnsFit, setColumnsFit] = useState(false)
   const columns = preferColumns && columnsFit && original && translation
@@ -455,7 +498,10 @@ function App() {
     [view, s.changes],
   )
   // Keep live paragraph boundaries while the reader temporarily shows history.
-  const paragraphLinks = useMemo(() => new Map<string, string | null>(), [s.summary?.id])
+  const paragraphLinks = useMemo(
+    () => ({ paragraphs: new Map<string, string | null>(), short: new Map<string, string | null>() }),
+    [s.summary?.id],
+  )
   const displayOriginal = original
   const open = async (id?: string) => {
     const intent = ++request.current
@@ -612,6 +658,15 @@ function App() {
                   remember('captionLayout', next ? 'columns' : 'stacked')
                 }}
               />
+              {!showHistory && (
+                <GroupingSelect
+                  value={grouping}
+                  choose={(mode) => {
+                    setGrouping(mode)
+                    remember('captionGrouping', mode)
+                  }}
+                />
+              )}
               <label className="size" title={t('Text size')}>
                 Aa <ChevronDown size={15} />
                 <select
@@ -668,7 +723,8 @@ function App() {
         <Reader
           key={viewer?.id ? 'review-' + viewer.id : (s.summary?.id ?? 'new')}
           live={live && !view}
-          paragraphLinks={paragraphLinks}
+          grouping={grouping}
+          paragraphLinks={grouping === 'sentences' ? undefined : paragraphLinks[grouping]}
           list={test && !view ? [] : rows}
           original={displayOriginal}
           translation={translation}
