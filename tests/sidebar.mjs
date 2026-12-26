@@ -137,8 +137,11 @@ export async function checkSidebar(browser, url, mockRoute) {
     assert.ok(await page.locator('.toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth))
     const bottomSettings = page.locator('footer').getByRole('button', { name: '设置' })
     const narrowBox = await bottomSettings.boundingBox()
-    assert.ok(narrowBox.x < 30 && narrowBox.y > 680)
-    assert.ok(narrowBox.x + narrowBox.width <= (await page.locator('.run-state').boundingBox()).x)
+    const runState = await page.locator('.run-state').boundingBox()
+    const settingsCenter = narrowBox.y + narrowBox.height / 2
+    assert.ok(narrowBox.x < 30 && settingsCenter > 680)
+    assert.ok(Math.abs(settingsCenter - (runState.y + runState.height / 2)) < 1)
+    assert.ok(narrowBox.x + narrowBox.width <= runState.x)
     await bottomSettings.click()
     await settings.getByLabel('界面语言').waitFor()
     await trigger('关闭').click()

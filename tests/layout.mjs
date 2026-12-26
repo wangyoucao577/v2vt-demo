@@ -111,6 +111,7 @@ export async function checkMobileLayout(browser, url, mockRoute, dir) {
 export async function checkDesktopLayout(page, dir, live) {
   const original = page.viewportSize()
   const nav = page.getByRole('navigation')
+  const centerY = (box) => box.y + box.height / 2
   const desktops = [
     [960, 430],
     [960, 640],
@@ -143,7 +144,9 @@ export async function checkDesktopLayout(page, dir, live) {
       const logo = await mark.boundingBox()
       const sliders = await settings.locator('svg').boundingBox()
       assert.ok(logo && logo.x < 50 && logo.y < 40, name)
-      assert.ok(sliders && sliders.x < 50 && sliders.y > height - 60, name)
+      assert.ok(sliders && sliders.x < 50 && centerY(sliders) > height - 60, name)
+      const status = await page.locator('footer .run-state').boundingBox()
+      assert.ok(Math.abs(centerY(sliders) - centerY(status)) < 1, name + ' Settings alignment')
       const diagnostics = page.locator('header').getByRole('button', { name: zh ? '诊断' : 'Diagnostics' })
       assert.ok(await diagnostics.evaluate((button) => {
         const box = button.getBoundingClientRect()
@@ -152,7 +155,7 @@ export async function checkDesktopLayout(page, dir, live) {
           innerWidth - box.right < 64 && button.contains(document.elementFromPoint(box.x + 22, box.y + 22))
       }), name)
       assert.ok(await page.locator('.rail .nav-diagnostics').isHidden())
-      const checkCollapsed = width === 1404 && height === 503
+      const checkCollapsed = width === 1404
       if (checkCollapsed) {
         await page.getByRole('button', { name: zh ? '隐藏侧栏' : 'Hide sidebar' }).click()
         const collapsed = await measure(page, live)
@@ -160,6 +163,8 @@ export async function checkDesktopLayout(page, dir, live) {
         assert.deepEqual(collapsed.problems, [], name)
         assert.deepEqual(await mark.boundingBox(), logo)
         assert.deepEqual(await settings.locator('svg').boundingBox(), sliders)
+        const collapsedStatus = await page.locator('footer .run-state').boundingBox()
+        assert.ok(Math.abs(centerY(sliders) - centerY(collapsedStatus)) < 1, name + ' collapsed Settings')
         await settings.click()
         await page.getByRole('dialog', { name: zh ? '设置' : 'Settings' }).waitFor()
         await page.keyboard.press('Escape')

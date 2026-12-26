@@ -185,10 +185,11 @@ footer > .icon {
     width: 1px;
     background: var(--line);
   }
-  /* Keep the slider icon at the same bottom-left position in both states. */
-  .rail .navbottom button {
-    height: 44px;
-    padding-block: 6px;
+  .rail nav {
+    padding-bottom: 0;
+  }
+  .rail .navbottom {
+    align-content: center;
   }
 }
 nav {
@@ -752,12 +753,17 @@ article em {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-footer {
+/* Center Settings on the footer controls even when it lives in the sidebar. */
+footer,
+.rail .navbottom {
   min-height: 116px;
-  justify-content: space-between;
-  padding: 20px var(--edge) max(20px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
+  padding-block: 20px max(20px, env(safe-area-inset-bottom));
   flex: none;
+}
+footer {
+  justify-content: space-between;
+  padding-inline: var(--edge);
+  border-top: 1px solid var(--line);
   gap: 16px;
 }
 .run-state > div {
@@ -1660,10 +1666,17 @@ aside button {
     --size: 22px;
     --secondary: 16px;
   }
+  footer,
+  .rail .navbottom {
+    min-height: 0;
+    padding-block: 8px max(10px, env(safe-area-inset-bottom));
+  }
   footer {
     display: flex;
-    min-height: 0;
-    padding: 8px var(--edge) max(10px, env(safe-area-inset-bottom));
+    padding-inline: var(--edge);
+  }
+  .rail .navbottom button {
+    padding-block: 10px;
   }
   .run-state {
     display: block;
@@ -1790,7 +1803,6 @@ aside button {
     display: inline-flex;
     position: absolute;
     left: 16px;
-    bottom: 14px;
     color: var(--sub);
   }
 }

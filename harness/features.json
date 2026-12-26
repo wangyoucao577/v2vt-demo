@@ -639,6 +639,10 @@
       {
         "level": "L1",
         "ref": "f28-short-desktop-01"
+      },
+      {
+        "level": "L1",
+        "ref": "f28-settings-alignment-01"
       }
     ]
   },
