@@ -114,6 +114,12 @@ const zh: Record<string, string> = {
   Korean: '韩语',
   Auto: '自动识别',
   'Text size': '字幕字号',
+  'Bilingual layout': '双语布局',
+  Stacked: '上下',
+  'Side by side': '左右',
+  'Turn on Original and Translation to change the layout.': '同时打开原文和译文后即可切换布局。',
+  'Widen the caption area or reduce the caption size for side-by-side captions.':
+    '加宽字幕区域或调小字幕字号后即可左右对照。',
   'Interface text size': '界面字号',
   'Decrease interface text size': '缩小界面字号',
   'Increase interface text size': '放大界面字号',

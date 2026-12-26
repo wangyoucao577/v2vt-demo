@@ -1,4 +1,4 @@
-import React, { memo, useLayoutEffect, useRef, useState } from 'react'
+import React, { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { captionSize } from './TextSize.tsx'
@@ -76,6 +76,8 @@ export function Reader({
   record,
   original,
   translation,
+  columns,
+  onColumnsFit,
   size,
   live,
   children,
@@ -84,14 +86,18 @@ export function Reader({
   record?: Summary
   original: boolean
   translation: boolean
+  columns: boolean
+  onColumnsFit: (fits: boolean) => void
   size: number
   live: boolean
   children: React.ReactNode
 }) {
   const { t } = useTranslation()
   const view = useRef<HTMLDivElement>(null)
+  const lines = useRef<HTMLDivElement>(null)
   const [follow, setFollow] = useState(live)
-  const pos = useRef<{ top: number; id: string; offset: number } | null>(null)
+  const pos = useRef<{ top: number; row: HTMLElement; offset: number } | null>(null)
+  const adjusted = useRef<number | null>(null)
   const previous = useRef(live)
   const userScroll = useRef(0)
   const intent = () => {
@@ -99,16 +105,54 @@ export function Reader({
   }
   const gapCount = record?.gaps.length ?? 0
   const visible = (list.length > 0 || gapCount >= 2 || (!live && gapCount > 0)) && (original || translation)
-  useLayoutEffect(() => {
+  const factor = captionSize(size).percent / 100
+  const align = useCallback(() => {
     const el = view.current
-    if (!el || !live || !follow || !visible) return
-    const resize = new ResizeObserver(() => {
-      el.scrollTop = el.scrollHeight
+    if (!el || !visible) return
+    const saved = pos.current
+    if (follow) el.scrollTop = el.scrollHeight
+    else if (saved) {
+      if (el.contains(saved.row)) {
+        const rect = saved.row.getBoundingClientRect()
+        // A shorter layout may remove the part of a sentence that was above the viewport.
+        const offset = saved.offset <= -rect.height ? 0 : saved.offset
+        el.scrollTop += rect.top - el.getBoundingClientRect().top - offset
+      } else el.scrollTop = saved.top
+    }
+    adjusted.current = el.scrollTop
+  }, [follow, visible])
+  useLayoutEffect(() => {
+    const el = lines.current!
+    // Measure the text area even before the first caption, including sidebar and font changes.
+    const measure = () => {
+      const style = getComputedStyle(el)
+      const px = (name: string) => parseFloat(style.getPropertyValue(name))
+      const width = el.clientWidth - px('padding-left') - px('padding-right')
+      const stamp = px('--time-width')
+      const available = width - stamp - px('--time-gap') - px('--column-gap')
+      // Leave at least twelve full-width characters in each column. Phones stack the timestamp.
+      onColumnsFit(
+        stamp > 0 &&
+          available * 0.45 >= 12 * px('--secondary') * factor &&
+          available * 0.55 >= 12 * px('--size') * factor,
+      )
+    }
+    measure()
+    // Offscreen rows use estimated heights. Keep the same sentence in view as they settle.
+    let lineWidth = 0
+    const resize = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === el && entry.contentRect.width === lineWidth) continue
+        if (entry.target === el) lineWidth = entry.contentRect.width
+        measure()
+        break
+      }
+      align()
     })
     resize.observe(el)
-    if (el.firstElementChild) resize.observe(el.firstElementChild)
+    resize.observe(view.current!)
     return () => resize.disconnect()
-  }, [live, follow, visible])
+  }, [factor, onColumnsFit, align])
   function remember() {
     const el = view.current
     if (!el) return
@@ -119,25 +163,15 @@ export function Reader({
     if (first)
       pos.current = {
         top: el.scrollTop,
-        id: first.dataset.row!,
+        row: first,
         offset: first.getBoundingClientRect().top - top,
       }
   }
   useLayoutEffect(() => {
-    const el = view.current
-    if (!el) return
     if (live && !previous.current) setFollow(true)
     previous.current = live
-    if (!visible) return
-    if (follow) el.scrollTop = el.scrollHeight
-    else if (pos.current) {
-      const saved = pos.current
-      const target = el.querySelector('article[data-row="' + saved.id + '"]')
-      if (target)
-        el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
-      else el.scrollTop = saved.top
-    }
-  }, [list, original, translation, size, follow, visible, live, gapCount])
+    align()
+  }, [list, original, translation, columns, size, align, live, gapCount])
   const blocks: React.ReactNode[] = []
   let gi = 0
   function gaps(before: number) {
@@ -171,8 +205,8 @@ export function Reader({
   return (
     <div className="paper">
       <div
-        className={'reader size' + size}
-        style={{ '--factor': captionSize(size).percent / 100 } as React.CSSProperties}
+        className={'reader size' + size + (columns ? ' columns' : '')}
+        style={{ '--factor': factor } as React.CSSProperties}
         tabIndex={0}
         ref={view}
         onPointerDown={intent}
@@ -181,12 +215,17 @@ export function Reader({
         onWheel={intent}
         onScroll={(e) => {
           const el = e.currentTarget
+          if (el.scrollTop === adjusted.current) return
+          adjusted.current = null
           const near = el.scrollHeight - el.scrollTop - el.clientHeight < 32
-          if (!near) remember()
-          if (live && performance.now() <= userScroll.current) setFollow(near)
+          if (!near || !live) remember()
+          if (performance.now() <= userScroll.current) setFollow(live && near)
         }}
       >
-        {visible ? <div className="lines">{blocks}</div> : children}
+        <div className="lines" ref={lines}>
+          {blocks}
+        </div>
+        {!visible && children}
       </div>
       {visible && live && !follow && (
         <button
